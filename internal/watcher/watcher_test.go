@@ -3,6 +3,8 @@ package watcher
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -150,5 +152,54 @@ func main() {
 	after := reindexCount.Load()
 	if after-before != 1 {
 		t.Fatalf("esperada 1 reindexação após 10 salvamentos rápidos, ocorreram %d", after-before)
+	}
+}
+
+func TestShutdownCancelsInFlightDescription(t *testing.T) {
+	dir := t.TempDir()
+	initTestModule(t, dir)
+
+	inFlight := make(chan struct{}, 1)
+	fakeModel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case inFlight <- struct{}{}:
+		default:
+		}
+		select {
+		case <-time.After(30 * time.Second):
+			w.WriteHeader(http.StatusOK)
+		case <-r.Context().Done():
+		}
+	}))
+	defer func() {
+		fakeModel.CloseClientConnections()
+		fakeModel.Close()
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	svc := New(Options{
+		Dir:        dir,
+		Model:      "fake-30s",
+		OllamaHost: fakeModel.URL,
+	})
+	if err := svc.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	svc.Reindex(ctx)
+
+	select {
+	case <-inFlight:
+	case <-time.After(5 * time.Second):
+		t.Fatal("modelo falso não recebeu requisição de descrição")
+	}
+
+	t0 := time.Now()
+	cancel()
+	svc.Close()
+	svc.Wait()
+	if time.Since(t0) >= 2*time.Second {
+		t.Fatalf("cancelamento da chamada ao modelo demorou demais: %v", time.Since(t0))
 	}
 }

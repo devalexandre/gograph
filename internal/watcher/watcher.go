@@ -69,9 +69,11 @@ type Service struct {
 	opts Options
 
 	mu          sync.Mutex
+	closed      bool
 	subscribers map[chan Event]struct{}
 	pkgErrors   map[string]string
 	staleHashes map[string]bool
+	wg          sync.WaitGroup
 
 	descMu      sync.Mutex
 	descQueue   []descJob
@@ -109,19 +111,43 @@ func New(opts Options) *Service {
 func (s *Service) Subscribe() (chan Event, func()) {
 	ch := make(chan Event, 32)
 	s.mu.Lock()
+	if s.closed {
+		close(ch)
+		s.mu.Unlock()
+		return ch, func() {}
+	}
 	s.subscribers[ch] = struct{}{}
 	s.mu.Unlock()
 	return ch, func() {
 		s.mu.Lock()
+		if _, ok := s.subscribers[ch]; ok {
+			delete(s.subscribers, ch)
+			close(ch)
+		}
+		s.mu.Unlock()
+	}
+}
+
+// Close fecha o broker de eventos e todos os canais SSE inscritos.
+func (s *Service) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	s.closed = true
+	for ch := range s.subscribers {
 		delete(s.subscribers, ch)
 		close(ch)
-		s.mu.Unlock()
 	}
 }
 
 func (s *Service) broadcast(ev Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
 	for ch := range s.subscribers {
 		select {
 		case ch <- ev:
@@ -143,6 +169,11 @@ func (s *Service) Status() (pkgErrors map[string]string, pending int) {
 	return pkgErrors, pending
 }
 
+// Wait aguarda o encerramento das goroutines do observador e da fila de descrições.
+func (s *Service) Wait() {
+	s.wg.Wait()
+}
+
 // Start inicia o observador fsnotify (debounce) e o worker de descrições.
 func (s *Service) Start(ctx context.Context) error {
 	fsw, err := fsnotify.NewWatcher()
@@ -155,11 +186,18 @@ func (s *Service) Start(ctx context.Context) error {
 	}
 
 	if s.opts.Model != "" {
-		go s.descWorker(ctx)
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			s.descWorker(ctx)
+		}()
 	}
 
+	s.wg.Add(1)
 	go func() {
+		defer s.wg.Done()
 		defer fsw.Close()
+		defer s.Close()
 		var timer *time.Timer
 		var timerC <-chan time.Time
 		for {

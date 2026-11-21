@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/devalexandre/gograph/internal/contextgen"
@@ -968,8 +970,9 @@ func runWatch(args []string) error {
 		*dbPath = filepath.Join(dir, ".gograph", "graph.db")
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel, stop := signalContext()
 	defer stop()
+	defer cancel()
 
 	wsvc := watcher.New(watcher.Options{
 		Dir:      dir,
@@ -988,7 +991,39 @@ func runWatch(args []string) error {
 		return err
 	}
 	<-ctx.Done()
+	wsvc.Close()
+	fmt.Fprintln(os.Stderr, "encerrado")
 	return nil
+}
+
+// signalContext retorna um contexto cancelado no 1o SIGINT/SIGTERM (imprimindo
+// "encerrando…") e força os.Exit(1) se um 2o sinal chegar durante o desligamento.
+func signalContext() (context.Context, context.CancelFunc, func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sigCh := make(chan os.Signal, 2)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-sigCh:
+			fmt.Fprintln(os.Stderr, "\nencerrando…")
+			cancel()
+		case <-done:
+			return
+		}
+		select {
+		case <-sigCh:
+			fmt.Fprintln(os.Stderr, "\nforçando saída")
+			os.Exit(1)
+		case <-done:
+			return
+		}
+	}()
+	stop := func() {
+		signal.Stop(sigCh)
+		close(done)
+	}
+	return ctx, cancel, stop
 }
 
 func runServer(args []string) error {
@@ -1016,8 +1051,9 @@ func runServer(args []string) error {
 	}
 	defer st.Close()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	rootCtx, cancel, stop := signalContext()
 	defer stop()
+	defer cancel()
 
 	wsvc := watcher.New(watcher.Options{
 		Dir:        dir,
@@ -1026,7 +1062,7 @@ func runServer(args []string) error {
 		Model:      *model,
 		OllamaHost: *host,
 	})
-	if err := wsvc.Start(ctx); err != nil {
+	if err := wsvc.Start(rootCtx); err != nil {
 		fmt.Fprintf(os.Stderr, "aviso: observador fsnotify indisponível: %v\n", err)
 	}
 
@@ -1034,8 +1070,39 @@ func runServer(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("gograph server em http://localhost%s (banco: %s)\n", *addr, *dbPath)
-	return http.ListenAndServe(*addr, h)
+	srv := &http.Server{
+		Addr:        *addr,
+		Handler:     h,
+		BaseContext: func(_ net.Listener) context.Context { return rootCtx },
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		fmt.Printf("gograph server em http://localhost%s (banco: %s)\n", *addr, *dbPath)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err := <-errCh:
+		wsvc.Close()
+		return err
+	case <-rootCtx.Done():
+		// a) cancela BaseContext (SSE /events) + fecha broker de eventos
+		wsvc.Close()
+		// b) aguarda observador fsnotify e fila de descrições pararem
+		wsvc.Wait()
+		// c) shutdown HTTP com timeout de 5s; fallback para Close()
+		shutCtx, shutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer shutCancel()
+		if err := srv.Shutdown(shutCtx); err != nil {
+			_ = srv.Close()
+		}
+		fmt.Fprintln(os.Stderr, "encerrado")
+		return nil
+	}
 }
 
 func runContext(args []string) error {
@@ -1074,8 +1141,9 @@ func runContext(args []string) error {
 		return nil
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	rootCtx, cancel, stop := signalContext()
 	defer stop()
+	defer cancel()
 
 	fmt.Printf("observando %s (debounce 5s, Ctrl+C para sair)...\n", absDir)
 	_ = contextgen.Run(opts)
@@ -1091,10 +1159,12 @@ func runContext(args []string) error {
 			}
 		},
 	})
-	if err := wsvc.Start(ctx); err != nil {
+	if err := wsvc.Start(rootCtx); err != nil {
 		return err
 	}
-	<-ctx.Done()
+	<-rootCtx.Done()
+	wsvc.Close()
+	fmt.Fprintln(os.Stderr, "encerrado")
 	return nil
 }
 
@@ -1118,15 +1188,25 @@ func runMCP(args []string) error {
 	}
 	defer st.Close()
 
+	rootCtx, cancel, stop := signalContext()
+	defer stop()
+	defer cancel()
+
+	var wsvc *watcher.Service
 	if *watch {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-		defer stop()
-		wsvc := watcher.New(watcher.Options{
+		wsvc = watcher.New(watcher.Options{
 			Dir:      absDir,
 			DBPath:   *dbPath,
 			Debounce: 500 * time.Millisecond,
 		})
-		_ = wsvc.Start(ctx)
+		_ = wsvc.Start(rootCtx)
 	}
-	return mcp.Serve(st, absDir, os.Stdin, os.Stdout)
+	err = mcp.ServeContext(rootCtx, st, absDir, os.Stdin, os.Stdout)
+	if wsvc != nil {
+		wsvc.Close()
+	}
+	if rootCtx.Err() != nil {
+		fmt.Fprintln(os.Stderr, "encerrado")
+	}
+	return err
 }

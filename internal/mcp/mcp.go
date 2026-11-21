@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"bufio"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -42,33 +43,62 @@ type toolDef struct {
 
 // Serve executa o loop JSON-RPC 2.0 em stdio (stdin/stdout) usando st e root.
 func Serve(st *store.Store, root string, in io.Reader, out io.Writer) error {
-	sc := bufio.NewScanner(in)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	enc := json.NewEncoder(out)
+	return ServeContext(context.Background(), st, root, in, out)
+}
 
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
+// ServeContext executa o loop JSON-RPC 2.0 e encerra imediatamente quando ctx é cancelado.
+func ServeContext(ctx context.Context, st *store.Store, root string, in io.Reader, out io.Writer) error {
+	lines := make(chan string)
+	errCh := make(chan error, 1)
+	go func() {
+		sc := bufio.NewScanner(in)
+		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			select {
+			case lines <- sc.Text():
+			case <-ctx.Done():
+				return
+			}
 		}
-		var req rpcRequest
-		if err := json.Unmarshal([]byte(line), &req); err != nil {
-			_ = enc.Encode(rpcResponse{
-				JSONRPC: "2.0",
-				Error:   &rpcError{Code: -32700, Message: "JSON inválido"},
-			})
-			continue
-		}
-		// Notificações não possuem ID e não esperam resposta
-		if len(req.ID) == 0 || string(req.ID) == "null" {
-			continue
-		}
-		resp := handleRequest(st, root, req)
-		if err := enc.Encode(resp); err != nil {
-			return err
+		errCh <- sc.Err()
+		close(lines)
+	}()
+
+	enc := json.NewEncoder(out)
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case raw, ok := <-lines:
+			if !ok {
+				select {
+				case err := <-errCh:
+					return err
+				default:
+					return nil
+				}
+			}
+			line := strings.TrimSpace(raw)
+			if line == "" {
+				continue
+			}
+			var req rpcRequest
+			if err := json.Unmarshal([]byte(line), &req); err != nil {
+				_ = enc.Encode(rpcResponse{
+					JSONRPC: "2.0",
+					Error:   &rpcError{Code: -32700, Message: "JSON inválido"},
+				})
+				continue
+			}
+			if len(req.ID) == 0 || string(req.ID) == "null" {
+				continue
+			}
+			resp := handleRequest(st, root, req)
+			if err := enc.Encode(resp); err != nil {
+				return err
+			}
 		}
 	}
-	return sc.Err()
 }
 
 func handleRequest(st *store.Store, root string, req rpcRequest) rpcResponse {
