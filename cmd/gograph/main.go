@@ -763,6 +763,7 @@ func runBench(args []string) error {
 	tail := fs.Bool("tail", false, "usa a outra ponta da amostra: funções que a medição normal não pega")
 	goimports := fs.Bool("goimports", true, "aplica goimports ao arquivo antes do go build")
 	vet := fs.Bool("vet", false, "roda go vet após o go build")
+	enrichFix := fs.Bool("enrich-fix", false, "enriquece o prompt de fix com fatos de go/types (fix2)")
 	workers := fs.Int("workers", 1, "workers em paralelo")
 	ctxMode := fs.String("ctx", implement.CtxReal, "modo de contexto: real, oracle-distract ou oracle")
 	budget := fs.Int("budget", implement.DefaultBudgetChars, "orçamento máximo de caracteres do contexto em ctx=real")
@@ -789,7 +790,7 @@ func runBench(args []string) error {
 
 	opts := implement.Options{
 		Root: dir, Host: *host, Model: *model, N: *n, MinLines: *minLines, MaxLines: *maxLines, Tests: *tests, Go: *gobin, Retries: *retries,
-		Dump: *dump, Tail: *tail, GoImports: *goimports, Vet: *vet, Workers: *workers,
+		Dump: *dump, Tail: *tail, GoImports: *goimports, Vet: *vet, EnrichFix: *enrichFix, Workers: *workers,
 		Progress: func(r implement.Result) {
 			status := "não compila"
 			switch {

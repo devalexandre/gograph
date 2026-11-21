@@ -56,9 +56,11 @@ type declEntry struct {
 }
 
 type modCtx struct {
-	root   string
-	module string
-	byFile map[string]pkgFile
+	root       string
+	module     string
+	pkgs       []*packages.Package
+	pkgsByPath map[string]*packages.Package
+	byFile     map[string]pkgFile
 	// todos os tipos por pkgPath, na ordem de declaração (arquivo, linha)
 	typesByPkg map[string][]declEntry
 	typeMap    map[string]map[string]declEntry
@@ -119,6 +121,7 @@ func loadModCtx(root string) *modCtx {
 
 	mc := &modCtx{
 		root:        root,
+		pkgsByPath:  map[string]*packages.Package{},
 		byFile:      map[string]pkgFile{},
 		typesByPkg:  map[string][]declEntry{},
 		typeMap:     map[string]map[string]declEntry{},
@@ -143,9 +146,11 @@ func loadModCtx(root string) *modCtx {
 
 	// Ordena pacotes por PkgPath para determinismo
 	sort.Slice(pkgs, func(i, j int) bool { return pkgs[i].PkgPath < pkgs[j].PkgPath })
+	mc.pkgs = pkgs
 
 	posSeq := 0
 	for _, p := range pkgs {
+		mc.pkgsByPath[p.PkgPath] = p
 		if p.Module != nil && mc.module == "" {
 			mc.module = p.Module.Path
 		}
