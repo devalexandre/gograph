@@ -16,10 +16,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/devalexandre/gograph/internal/contextgen"
 	"github.com/devalexandre/gograph/internal/corpus"
 	"github.com/devalexandre/gograph/internal/describe"
 	"github.com/devalexandre/gograph/internal/implement"
 	"github.com/devalexandre/gograph/internal/indexer"
+	"github.com/devalexandre/gograph/internal/mcp"
 	"github.com/devalexandre/gograph/internal/server"
 	"github.com/devalexandre/gograph/internal/store"
 )
@@ -37,6 +39,10 @@ func main() {
 		err = runWatch(os.Args[2:])
 	case "server":
 		err = runServer(os.Args[2:])
+	case "context":
+		err = runContext(os.Args[2:])
+	case "mcp":
+		err = runMCP(os.Args[2:])
 	case "describe":
 		err = runDescribe(os.Args[2:])
 	case "corpus":
@@ -65,6 +71,8 @@ comandos:
   index [opções] [dir]      indexa o projeto Go em dir (padrão: .)
   watch [opções] [dir]      monitora mudanças no código e atualiza o grafo continuamente
   server [opções] [dir]     sobe a interface web (React + Tailwind) para visualizar o grafo
+  context [opções]          gera e mantém AGENTS.md e .gograph/ARCHITECTURE.md
+  mcp [opções]              inicia servidor MCP via stdio sobre o grafo
   describe [opções] [dir]   gera as descrições das funções pendentes
   bench [opções] [dir]      mede se um modelo escreve funções que compilam e passam nos testes
   corpus <etapa> [opções]   monta o dataset com repositórios open source
@@ -1006,4 +1014,93 @@ func runServer(args []string) error {
 	}
 	fmt.Printf("gograph server em http://localhost%s (banco: %s)\n", *addr, *dbPath)
 	return http.ListenAndServe(*addr, h)
+}
+
+func runContext(args []string) error {
+	fs := flag.NewFlagSet("context", flag.ExitOnError)
+	dir := fs.String("dir", ".", "diretório do projeto Go")
+	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
+	check := fs.Bool("check", false, "não escreve nada; sai com código 1 se AGENTS.md ou ARCHITECTURE.md estiverem desatualizados")
+	watch := fs.Bool("watch", false, "observa os arquivos .go e atualiza com debounce de 5s")
+	model := fs.String("model", "", "modelo opcional no Ollama para resumos bottom-up")
+	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama")
+	snippets := fs.Bool("snippets", false, "imprime exemplos de configuração MCP (.mcp.json, .gemini/settings.json, Codex) e pre-commit")
+	fs.Parse(args)
+
+	if *snippets {
+		fmt.Print(contextgen.IntegrationSnippets())
+		return nil
+	}
+	absDir, err := filepath.Abs(*dir)
+	if err != nil {
+		return err
+	}
+	opts := contextgen.Options{
+		Dir:        absDir,
+		DBPath:     *dbPath,
+		Check:      *check,
+		Model:      *model,
+		OllamaHost: *host,
+	}
+	if !*watch {
+		if err := contextgen.Run(opts); err != nil {
+			return err
+		}
+		if !*check {
+			fmt.Print(contextgen.IntegrationSnippets())
+		}
+		return nil
+	}
+
+	fmt.Printf("observando %s (debounce 5s, Ctrl+C para sair)...\n", absDir)
+	_ = contextgen.Run(opts)
+	prev := snapshotGoFiles(absDir)
+	var pendingChange bool
+	var lastChange time.Time
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			cur := snapshotGoFiles(absDir)
+			if !mapsEqual(prev, cur) {
+				prev = cur
+				pendingChange = true
+				lastChange = time.Now()
+			}
+			if pendingChange && time.Since(lastChange) >= 5*time.Second {
+				pendingChange = false
+				if err := contextgen.Run(opts); err != nil {
+					fmt.Fprintf(os.Stderr, "[context watch] erro: %v\n", err)
+				}
+			}
+		}
+	}
+}
+
+func runMCP(args []string) error {
+	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
+	dir := fs.String("dir", ".", "diretório do projeto Go")
+	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
+	fs.Parse(args)
+
+	absDir, err := filepath.Abs(*dir)
+	if err != nil {
+		return err
+	}
+	if *dbPath == "" {
+		*dbPath = filepath.Join(absDir, ".gograph", "graph.db")
+	}
+	st, err := store.Open(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	return mcp.Serve(st, absDir, os.Stdin, os.Stdout)
 }
