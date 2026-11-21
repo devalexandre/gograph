@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -20,6 +21,7 @@ import (
 	"github.com/devalexandre/gograph/internal/describe"
 	"github.com/devalexandre/gograph/internal/implement"
 	"github.com/devalexandre/gograph/internal/indexer"
+	"github.com/devalexandre/gograph/internal/manifest"
 	"github.com/devalexandre/gograph/internal/mcp"
 	"github.com/devalexandre/gograph/internal/server"
 	"github.com/devalexandre/gograph/internal/store"
@@ -376,7 +378,10 @@ func runCorpus(args []string) error {
 			fmt.Printf("%4d/%-4d %s\n", n, len(rows), r.Name)
 		}
 		fmt.Printf("%d funções auditadas, %d com tudo do projeto à vista; %d repositórios falharam; resultado em %s\n", total, clean, failed, path)
-		return nil
+		out.Close()
+		effCmd := fmt.Sprintf("gograph corpus audit -n %d -min-lines %d -max-lines %d -ctx %s -budget %d -go %q %s",
+			*sampleN, *minLines, *maxLines, *ctxMode, *budget, *gobin, c.Dir)
+		return writeJSONLManifest(path, effCmd, "audit")
 	case "implement":
 		// Dataset da tarefa de escrita: sai do próprio código, sem modelo professor.
 		path := filepath.Join(c.Dir, "implement.jsonl")
@@ -384,7 +389,6 @@ func runCorpus(args []string) error {
 		if err != nil {
 			return err
 		}
-		defer out.Close()
 		total := 0
 		for _, r := range c.Repos {
 			if r.Status != corpus.StatusIndexed && r.Status != corpus.StatusDescribed {
@@ -392,17 +396,22 @@ func runCorpus(args []string) error {
 			}
 			st, err := store.Open(c.DBPath(r))
 			if err != nil {
+				out.Close()
 				return err
 			}
 			n, err := implement.Export(st, c.SrcDir(r), r.Name, r.License, *sampleN, *minLines, *maxLines, out)
 			st.Close()
 			if err != nil {
+				out.Close()
 				return err
 			}
 			total += n
 		}
+		out.Close()
 		fmt.Printf("%d exemplos em %s\n", total, path)
-		return nil
+		effCmd := fmt.Sprintf("gograph corpus implement -n %d -min-lines %d -max-lines %d -ctx %s -budget %d -go %q %s",
+			*sampleN, *minLines, *maxLines, *ctxMode, *budget, *gobin, c.Dir)
+		return writeJSONLManifest(path, effCmd, "implement")
 	case "search":
 		n, err := c.Search(ctx, corpus.SearchOptions{Count: *count, MinStars: *minStars, MinSizeKB: 200, MaxSizeKB: *maxSizeMB * 1024})
 		fmt.Printf("%d repositórios acrescentados; %d no manifesto\n", n, len(c.Repos))
@@ -632,11 +641,65 @@ func runTeach(ctx context.Context, c *corpus.Corpus, bf *backendFlags, sample, m
 			break
 		}
 	}
+	out.Close()
 	fmt.Printf("\nmodelo:    %s\nfunções:   %d em %d repositórios (%d falharam)\n", be.Name(), total.Functions, repos, total.Failed)
 	fmt.Printf("exemplos:  %d de escrita por pedido, %d de alteração, %d de correção\n", total.Create, total.Edit, total.Fix)
 	fmt.Printf("tempo:     %s\narquivo:   %s\n", round(time.Since(start)), path)
 	printUsage(be, total.Functions)
+	effCmd := fmt.Sprintf("gograph corpus teach -n %d -min-lines %d -max-lines %d -ctx %s -budget %d -backend %s -model %q -workers %d %s",
+		sample, minLines, maxLines, implement.DefaultCtxMode, implement.DefaultBudgetChars, bf.backend, bf.model, bf.workers, c.Dir)
+	_ = writeJSONLManifest(path, effCmd, "teach")
 	return ctx.Err()
+}
+
+func writeJSONLManifest(path, cmdStr, defaultType string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	byType := map[string]int{}
+	byRepo := map[string]int{}
+	total := 0
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		total++
+		var row struct {
+			Source string `json:"source"`
+			System string `json:"system"`
+		}
+		if err := json.Unmarshal([]byte(line), &row); err == nil {
+			repo := row.Source
+			if repo == "" {
+				repo = "desconhecido"
+			}
+			byRepo[repo]++
+			typ := defaultType
+			switch {
+			case strings.Contains(row.System, "escreve funções Go"):
+				typ = "write"
+			case strings.Contains(row.System, "altera funções Go"):
+				typ = "edit"
+			case strings.Contains(row.System, "corrige funções Go"):
+				typ = "fix"
+			case strings.Contains(row.System, "descreve funções Go"):
+				typ = "describe"
+			}
+			byType[typ]++
+		}
+	}
+	return manifest.Write(path, manifest.Manifest{
+		Command:      cmdStr,
+		GitCommit:    gitHead("."),
+		Total:        total,
+		CountsByType: byType,
+		CountsByRepo: byRepo,
+	})
 }
 
 // runBench mede a escrita de funções: o modelo recebe assinatura e contexto,

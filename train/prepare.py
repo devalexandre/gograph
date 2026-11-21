@@ -262,12 +262,73 @@ def main():
             counts[side] += 1
             (te if side == "test" else tr).write(json.dumps(r, ensure_ascii=False) + "\n")
 
+    input_manifests = verify_input_manifests(args)
     mix(args, out_dir, rows, test_repos)
+    write_output_manifests(args, out_dir, input_manifests)
 
     for reason, n in dropped.most_common():
         print(f"descartado  {n:6d}  {reason}")
     print(f"treino      {counts['train']:6d}  em {len(per_repo) - len(test_repos)} repositórios")
     print(f"teste       {counts['test']:6d}  em {len(test_repos)} repositórios: {', '.join(sorted(test_repos))}")
+
+
+def verify_input_manifests(args):
+    import sys
+    manifests = {}
+    for key in ["dataset", "implement", "teach", "audit"]:
+        p = pathlib.Path(getattr(args, key))
+        if p.exists():
+            mp = pathlib.Path(str(p) + ".manifest.json")
+            if not mp.exists():
+                print(f"erro: manifesto obrigatório ausente para entrada {p} ({mp})", file=sys.stderr)
+                sys.exit(1)
+            manifests[str(p)] = json.loads(mp.read_text(encoding="utf-8"))
+    return manifests
+
+
+def write_output_manifests(args, out_dir, input_manifests):
+    import datetime, subprocess, sys
+    try:
+        git_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    except Exception:
+        git_commit = ""
+    cmd = " ".join([sys.executable] + sys.argv)
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    for p in sorted(out_dir.glob("*.jsonl")):
+        by_type = collections.Counter()
+        by_repo = collections.Counter()
+        total = 0
+        for line in open(p, encoding="utf-8"):
+            if not line.strip():
+                continue
+            total += 1
+            d = json.loads(line)
+            by_repo[d.get("source", "desconhecido")] += 1
+            msgs = d.get("messages", [])
+            sys_p = msgs[0]["content"] if msgs else d.get("system", "")
+            if "escreve funções Go" in sys_p:
+                by_type["write"] += 1
+            elif "altera funções Go" in sys_p:
+                by_type["edit"] += 1
+            elif "corrige funções Go" in sys_p:
+                by_type["fix"] += 1
+            elif "descreve funções Go" in sys_p:
+                by_type["describe"] += 1
+            else:
+                by_type["other"] += 1
+        sha = hashlib.sha256(p.read_bytes()).hexdigest()
+        m = {
+            "command": cmd,
+            "git_commit": git_commit,
+            "created_at": now,
+            "output": str(p),
+            "sha256": sha,
+            "total": total,
+            "counts_by_type": dict(by_type),
+            "counts_by_repo": dict(by_repo),
+            "inputs": input_manifests,
+        }
+        pathlib.Path(str(p) + ".manifest.json").write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 if __name__ == "__main__":
