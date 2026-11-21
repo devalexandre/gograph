@@ -5,22 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>gograph — Visualizador de Grafo Go</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/chroma-dracula.css" />
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 </head>
-<body class="bg-slate-950 text-slate-100 antialiased selection:bg-sky-500/30">
+<body class="bg-slate-950 text-slate-100 antialiased selection:bg-[#44475A]">
   <div id="root"></div>
   <script type="text/babel">
-    const { useState, useEffect, useMemo } = React;
+    const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
     const KIND_COLORS = {
-      static: "#38bdf8",
-      interface: "#a78bfa",
-      go: "#34d399",
-      defer: "#fbbf24",
-      closure: "#f472b6",
-      dynamic: "#fb7185",
+      static: "#8BE9FD",
+      interface: "#BD93F9",
+      go: "#50FA7B",
+      defer: "#F1FA8C",
+      closure: "#FF79C6",
+      dynamic: "#FF5555",
     };
 
     function shortFuncName(fullName, pkg) {
@@ -31,7 +32,7 @@
       return idx >= 0 ? fullName.slice(idx + 1) : fullName;
     }
 
-    function GraphCanvas({ graph, selectedId, onSelect }) {
+    function GraphCanvas({ graph, selectedId, onSelect, onHoverCallee }) {
       const nodeMap = useMemo(() => {
         const m = new Map();
         if (graph) graph.nodes.forEach((n) => m.set(n.id, n));
@@ -99,74 +100,143 @@
           <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[700px]">
             <defs>
               <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#6272A4" />
               </marker>
             </defs>
 
             {leftNodes.map((it) => {
-              const col = KIND_COLORS[it.kind] || "#64748b";
+              const col = KIND_COLORS[it.kind] || "#6272A4";
               return (
                 <path
                   key={"in-" + it.node.id}
                   d={`M ${it.x + 115} ${it.y} C ${(it.x + cx) / 2} ${it.y}, ${(it.x + cx) / 2} ${cy}, ${cx - 125} ${cy}`}
-                  fill="none"
-                  stroke={col}
-                  strokeWidth="1.75"
-                  strokeOpacity="0.75"
-                  markerEnd="url(#arrow)"
+                  fill="none" stroke={col} strokeWidth="1.75" strokeOpacity="0.75" markerEnd="url(#arrow)"
                 />
               );
             })}
 
             {rightNodes.map((it) => {
-              const col = KIND_COLORS[it.kind] || "#64748b";
+              const col = KIND_COLORS[it.kind] || "#6272A4";
               return (
                 <path
                   key={"out-" + it.node.id}
                   d={`M ${cx + 125} ${cy} C ${(cx + it.x) / 2} ${cy}, ${(cx + it.x) / 2} ${it.y}, ${it.x - 115} ${it.y}`}
-                  fill="none"
-                  stroke={col}
-                  strokeWidth="1.75"
-                  strokeOpacity="0.75"
-                  markerEnd="url(#arrow)"
+                  fill="none" stroke={col} strokeWidth="1.75" strokeOpacity="0.75" markerEnd="url(#arrow)"
                 />
               );
             })}
 
             {leftNodes.map((it) => (
               <g key={"ln-" + it.node.id} onClick={() => onSelect(it.node.id)} className="cursor-pointer group">
-                <rect x={it.x - 115} y={it.y - 16} width="230" height="32" rx="8" fill="#0f172a" stroke="#334155" strokeWidth="1.2" className="group-hover:stroke-sky-400" />
-                <text x={it.x} y={it.y + 4} textAnchor="middle" fill="#e2e8f0" fontSize="11" fontFamily="monospace">
+                <rect x={it.x - 115} y={it.y - 16} width="230" height="32" rx="8" fill="#0f172a" stroke="#334155" strokeWidth="1.2" className="group-hover:stroke-[#8BE9FD]" />
+                <text x={it.x} y={it.y + 4} textAnchor="middle" fill="#F8F8F2" fontSize="11" fontFamily="monospace">
                   {shortFuncName(it.node.name, it.node.package).slice(0, 30)}
                 </text>
               </g>
             ))}
 
             {rightNodes.map((it) => (
-              <g key={"rn-" + it.node.id} onClick={() => onSelect(it.node.id)} className="cursor-pointer group">
+              <g
+                key={"rn-" + it.node.id}
+                onClick={() => onSelect(it.node.id)}
+                onMouseEnter={() => onHoverCallee && onHoverCallee(it.node.id)}
+                onMouseLeave={() => onHoverCallee && onHoverCallee(null)}
+                className="cursor-pointer group"
+              >
                 <rect
                   x={it.x - 115} y={it.y - 16} width="230" height="32" rx="8"
                   fill={it.node.external ? "#1e1b4b" : "#0f172a"}
-                  stroke={it.node.external ? "#4338ca" : "#334155"}
+                  stroke={it.node.external ? "#6272A4" : "#334155"}
                   strokeWidth="1.2"
-                  className="group-hover:stroke-sky-400"
+                  className="group-hover:stroke-[#8BE9FD]"
                 />
-                <text x={it.x} y={it.y + 4} textAnchor="middle" fill={it.node.external ? "#c7d2fe" : "#e2e8f0"} fontSize="11" fontFamily="monospace">
+                <text x={it.x} y={it.y + 4} textAnchor="middle" fill={it.node.external ? "#BD93F9" : "#F8F8F2"} fontSize="11" fontFamily="monospace">
                   {shortFuncName(it.node.name, it.node.package).slice(0, 30)}
                 </text>
               </g>
             ))}
 
             <g>
-              <rect x={cx - 125} y={cy - 24} width="250" height="48" rx="12" fill="#0284c7" stroke="#38bdf8" strokeWidth="2" />
-              <text x={cx} y={cy - 2} textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="bold" fontFamily="monospace">
+              <rect x={cx - 125} y={cy - 24} width="250" height="48" rx="12" fill="#282A36" stroke="#BD93F9" strokeWidth="2" />
+              <text x={cx} y={cy - 2} textAnchor="middle" fill="#F8F8F2" fontSize="12" fontWeight="bold" fontFamily="monospace">
                 {shortFuncName(center.name, center.package).slice(0, 30)}
               </text>
-              <text x={cx} y={cy + 14} textAnchor="middle" fill="#e0f2fe" fontSize="10" fontFamily="sans-serif">
+              <text x={cx} y={cy + 14} textAnchor="middle" fill="#8BE9FD" fontSize="10" fontFamily="sans-serif">
                 {center.package}
               </text>
             </g>
           </svg>
+        </div>
+      );
+    }
+
+    function CodePanel({ detail, hoveredCalleeId, onSelect }) {
+      const containerRef = useRef(null);
+      const scrollRef = useRef(null);
+      const [copied, setCopied] = useState(false);
+
+      // Aplica destaque de linhas no hover de nó chamado e cliques nos nomes das chamadas
+      useEffect(() => {
+        const el = containerRef.current;
+        if (!el || !detail) return;
+        const lines = el.querySelectorAll(".lntd:last-child .line");
+        const base = detail.lineStart || 1;
+        const hlLines = new Set(
+          (detail.callSites || [])
+            .filter((cs) => hoveredCalleeId && cs.targetId === hoveredCalleeId)
+            .map((cs) => cs.line)
+        );
+        lines.forEach((lineEl, idx) => {
+          const lineNum = base + idx;
+          if (hlLines.has(lineNum)) {
+            lineEl.classList.add("gg-hl-line");
+          } else {
+            lineEl.classList.remove("gg-hl-line");
+          }
+        });
+      }, [detail, hoveredCalleeId]);
+
+      const handleCodeClick = (e) => {
+        if (!detail || !detail.callSites || detail.callSites.length === 0) return;
+        const lineEl = e.target.closest(".line");
+        if (!lineEl || !containerRef.current) return;
+        const lines = Array.from(containerRef.current.querySelectorAll(".lntd:last-child .line"));
+        const idx = lines.indexOf(lineEl);
+        if (idx < 0) return;
+        const lineNum = (detail.lineStart || 1) + idx;
+        const clickedText = (e.target.textContent || "").trim();
+        const match = detail.callSites.find((cs) => cs.line === lineNum && cs.ident === clickedText)
+          || detail.callSites.find((cs) => cs.line === lineNum);
+        if (match && match.targetId) {
+          onSelect(match.targetId);
+        }
+      };
+
+      const copyCode = () => {
+        if (!detail?.code) return;
+        navigator.clipboard.writeText(detail.code).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      };
+
+      return (
+        <div className="relative rounded-lg border border-[#44475A] bg-[#282A36] overflow-hidden">
+          <div className="flex items-center justify-between border-b border-[#44475A] px-3 py-1.5 text-[11px] text-[#6272A4]">
+            <span className="font-semibold uppercase tracking-wider text-[#F8F8F2]">Código-fonte</span>
+            <button
+              onClick={copyCode}
+              className="rounded border border-[#6272A4]/50 bg-[#44475A]/60 px-2.5 py-0.5 text-[11px] font-medium text-[#F8F8F2] hover:bg-[#6272A4]"
+            >
+              {copied ? "Copiado!" : "Copiar"}
+            </button>
+          </div>
+          <div
+            ref={(node) => { containerRef.current = node; scrollRef.current = node; }}
+            onClick={handleCodeClick}
+            className="overflow-x-auto p-3"
+            dangerouslySetInnerHTML={{ __html: detail.codeHtml || `<pre class="text-[#F8F8F2]">${detail.code}</pre>` }}
+          />
         </div>
       );
     }
@@ -178,29 +248,129 @@
       const [showExternal, setShowExternal] = useState(false);
       const [selectedId, setSelectedId] = useState(null);
       const [detail, setDetail] = useState(null);
+      const [removedNotice, setRemovedNotice] = useState(false);
+      const [hoveredCalleeId, setHoveredCalleeId] = useState(null);
+      const [statusState, setStatusState] = useState("atualizado");
+      const [pkgErrors, setPkgErrors] = useState({});
+      const [pendingDescs, setPendingDescs] = useState(0);
       const [loading, setLoading] = useState(true);
+      const detailScrollRef = useRef(null);
 
-      const loadGraph = () => {
+      const loadGraph = useCallback(() => {
         fetch("/api/graph")
           .then((r) => r.json())
           .then((data) => {
             setGraph(data);
+            setPkgErrors(data.pkgErrors || {});
+            setPendingDescs(data.pendingDescs || 0);
             setLoading(false);
-            if (!selectedId && data.nodes.length > 0) {
+            setSelectedId((prev) => {
+              if (prev) return prev;
               const firstInternal = data.nodes.find((n) => !n.external) || data.nodes[0];
-              setSelectedId(firstInternal.id);
+              return firstInternal ? firstInternal.id : null;
+            });
+          });
+      }, []);
+
+      const fetchDetail = useCallback((id, preserveScroll) => {
+        if (!id) return;
+        const prevTop = preserveScroll && detailScrollRef.current ? detailScrollRef.current.scrollTop : 0;
+        fetch(`/api/source?id=${id}`)
+          .then((r) => {
+            if (!r.ok) {
+              setRemovedNotice(true);
+              return null;
+            }
+            setRemovedNotice(false);
+            return r.json();
+          })
+          .then((d) => {
+            if (d) {
+              setDetail(d);
+              if (preserveScroll && detailScrollRef.current) {
+                requestAnimationFrame(() => {
+                  if (detailScrollRef.current) detailScrollRef.current.scrollTop = prevTop;
+                });
+              }
             }
           });
-      };
+      }, []);
 
-      useEffect(() => { loadGraph(); }, []);
+      useEffect(() => { loadGraph(); }, [loadGraph]);
 
       useEffect(() => {
-        if (!selectedId) return;
-        fetch(`/api/source?id=${selectedId}`)
-          .then((r) => r.json())
-          .then(setDetail);
-      }, [selectedId]);
+        if (selectedId) fetchDetail(selectedId, false);
+      }, [selectedId, fetchDetail]);
+
+      // SSE com reconexão automática
+      useEffect(() => {
+        let es;
+        let retryTimer;
+        const connect = () => {
+          es = new EventSource("/events");
+          es.onmessage = (msg) => {
+            const ev = JSON.parse(msg.data);
+            if (ev.state) setStatusState(ev.state);
+            if (ev.pkgErrors !== undefined) setPkgErrors(ev.pkgErrors || {});
+            if (ev.pendingDescs !== undefined) setPendingDescs(ev.pendingDescs || 0);
+
+            if (ev.type === "graph_diff") {
+              setGraph((prev) => {
+                if (!prev) return prev;
+                const removedSet = new Set(ev.removedIds || []);
+                const nodeMap = new Map();
+                for (const n of prev.nodes) {
+                  if (!removedSet.has(n.id)) nodeMap.set(n.id, n);
+                }
+                for (const n of (ev.changedFuncs || [])) nodeMap.set(n.id, n);
+                for (const n of (ev.addedFuncs || [])) nodeMap.set(n.id, n);
+
+                const edgeKey = (e) => `${e.caller}->${e.callee}:${e.kind}`;
+                const remEdges = new Set((ev.removedEdges || []).map(edgeKey));
+                const edgeMap = new Map();
+                for (const e of prev.edges) {
+                  const k = edgeKey(e);
+                  if (!remEdges.has(k) && !removedSet.has(e.caller) && !removedSet.has(e.callee)) {
+                    edgeMap.set(k, e);
+                  }
+                }
+                for (const e of (ev.addedEdges || [])) edgeMap.set(edgeKey(e), e);
+
+                return { ...prev, nodes: Array.from(nodeMap.values()), edges: Array.from(edgeMap.values()) };
+              });
+
+              setSelectedId((curId) => {
+                if (!curId) return curId;
+                if ((ev.removedIds || []).includes(curId)) {
+                  setRemovedNotice(true);
+                } else if ((ev.changedFuncs || []).some((n) => n.id === curId)) {
+                  fetchDetail(curId, true);
+                }
+                return curId;
+              });
+            }
+
+            if (ev.type === "desc_ready" && ev.updatedFunc) {
+              const u = ev.updatedFunc;
+              setGraph((prev) => prev ? {
+                ...prev,
+                nodes: prev.nodes.map((n) => n.id === u.id ? { ...n, description: u.description, stale: false } : n)
+              } : prev);
+              setDetail((prev) => prev && prev.id === u.id ? { ...prev, description: u.description, stale: false } : prev);
+            }
+          };
+          es.onerror = () => {
+            es.close();
+            setStatusState("reconectando…");
+            retryTimer = setTimeout(connect, 2000);
+          };
+        };
+        connect();
+        return () => {
+          if (retryTimer) clearTimeout(retryTimer);
+          if (es) es.close();
+        };
+      }, [fetchDetail]);
 
       const packages = useMemo(() => {
         if (!graph) return [];
@@ -226,22 +396,41 @@
         return <div className="flex h-screen items-center justify-center text-slate-400">Carregando grafo...</div>;
       }
 
+      const errEntries = Object.entries(pkgErrors || {});
+
       return (
         <div className="flex h-screen flex-col overflow-hidden">
-          <header className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-4 py-2.5">
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-4 py-2.5">
             <div className="flex items-center gap-3">
-              <span className="rounded-lg bg-sky-500/15 px-2.5 py-1 font-mono text-sm font-bold text-sky-400">gograph</span>
+              <span className="rounded-lg bg-[#282A36] border border-[#BD93F9]/40 px-2.5 py-1 font-mono text-sm font-bold text-[#BD93F9]">gograph</span>
               <span className="text-sm text-slate-300 font-medium">{graph?.module || "projeto"}</span>
               <span className="text-xs text-slate-500">
                 {graph?.nodes.filter((n) => !n.external).length} funções · {graph?.edges.length} arestas
               </span>
             </div>
-            <button
-              onClick={loadGraph}
-              className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
-            >
-              Recarregar grafo
-            </button>
+            <div className="flex items-center gap-2 text-xs">
+              <span className={`rounded-full px-2.5 py-0.5 font-medium ${
+                statusState === "atualizado" ? "bg-[#50FA7B]/15 text-[#50FA7B]" : "bg-[#F1FA8C]/15 text-[#F1FA8C]"
+              }`}>
+                {statusState}
+              </span>
+              {pendingDescs > 0 && (
+                <span className="rounded-full bg-[#8BE9FD]/15 px-2.5 py-0.5 text-[#8BE9FD]">
+                  {pendingDescs} descrições pendentes
+                </span>
+              )}
+              {errEntries.length > 0 && (
+                <span className="rounded-full bg-[#FF5555]/20 px-2.5 py-0.5 text-[#FF5555]" title={errEntries[0][1]}>
+                  erro de compilação em {errEntries[0][0]}
+                </span>
+              )}
+              <button
+                onClick={loadGraph}
+                className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+              >
+                Recarregar grafo
+              </button>
+            </div>
           </header>
 
           <div className="grid flex-1 grid-cols-12 overflow-hidden">
@@ -253,12 +442,12 @@
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Buscar função ou arquivo..."
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 focus:border-[#BD93F9] focus:outline-none"
                 />
                 <select
                   value={pkgFilter}
                   onChange={(e) => setPkgFilter(e.target.value)}
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-sky-500 focus:outline-none"
+                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-[#BD93F9] focus:outline-none"
                 >
                   <option value="ALL">Todos os pacotes ({packages.length})</option>
                   {packages.map((p) => (
@@ -275,9 +464,9 @@
                   <button
                     key={n.id}
                     onClick={() => setSelectedId(n.id)}
-                    className={`w-full px-3 py-2 text-left transition hover:bg-slate-800/60 ${selectedId === n.id ? "bg-sky-500/15 border-l-2 border-sky-400" : ""}`}
+                    className={`w-full px-3 py-2 text-left transition hover:bg-slate-800/60 ${selectedId === n.id ? "bg-[#44475A]/50 border-l-2 border-[#BD93F9]" : ""}`}
                   >
-                    <div className="truncate font-mono text-xs font-medium text-slate-100">
+                    <div className="truncate font-mono text-xs font-medium text-[#F8F8F2]">
                       {shortFuncName(n.name, n.package)}
                     </div>
                     <div className="truncate text-[11px] text-slate-500">
@@ -289,43 +478,54 @@
             </aside>
 
             {/* Grafo */}
-            <main className="col-span-5 border-r border-slate-800 overflow-hidden">
-              <GraphCanvas graph={graph} selectedId={selectedId} onSelect={setSelectedId} />
+            <main className="col-span-4 border-r border-slate-800 overflow-hidden">
+              <GraphCanvas graph={graph} selectedId={selectedId} onSelect={setSelectedId} onHoverCallee={setHoveredCalleeId} />
             </main>
 
             {/* Código e detalhes */}
-            <section className="col-span-4 flex flex-col bg-slate-950 overflow-hidden">
+            <section className="col-span-5 flex flex-col bg-[#1e1f29] overflow-hidden">
+              {removedNotice && (
+                <div className="border-b border-[#FF5555]/40 bg-[#FF5555]/15 px-4 py-2 text-xs font-medium text-[#FF5555]">
+                  função removida no código atual
+                </div>
+              )}
+              {errEntries.length > 0 && (
+                <div className="border-b border-[#FF5555]/30 bg-[#FF5555]/10 px-4 py-1.5 font-mono text-[11px] text-[#FFB86C] truncate" title={errEntries[0][1]}>
+                  {errEntries[0][0]}: {errEntries[0][1]}
+                </div>
+              )}
               {detail ? (
                 <div className="flex h-full flex-col overflow-hidden">
-                  <div className="border-b border-slate-800 p-4 space-y-2">
-                    <div className="font-mono text-sm font-bold text-sky-400 break-all">{detail.name}</div>
+                  <div className="border-b border-[#44475A] bg-[#282A36] p-4 space-y-2">
+                    <div className="font-mono text-sm font-bold text-[#8BE9FD] break-all">{detail.name}</div>
                     {detail.file && (
-                      <div className="text-xs text-slate-400">
+                      <div className="text-xs text-[#6272A4]">
                         {detail.file} (linhas {detail.lineStart}–{detail.lineEnd})
                       </div>
                     )}
                     {detail.signature && (
-                      <pre className="overflow-x-auto rounded-md bg-slate-900 p-2 font-mono text-xs text-emerald-300 border border-slate-800">
-                        {detail.signature}
-                      </pre>
+                      <div
+                        className="overflow-x-auto rounded-md border border-[#44475A] bg-[#282A36] p-2"
+                        dangerouslySetInnerHTML={{ __html: detail.sigHtml || `<pre class="font-mono text-xs text-[#50FA7B]">${detail.signature}</pre>` }}
+                      />
                     )}
                     {detail.description && (
-                      <div className="rounded-md bg-slate-900/70 p-2 text-xs text-slate-300 border border-slate-800">
+                      <div className="rounded-md border border-[#44475A] bg-[#1e1f29] p-2 text-xs text-[#F8F8F2]">
+                        {detail.stale && (
+                          <span className="mr-2 inline-block rounded bg-[#FFB86C]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#FFB86C]">
+                            desatualizada
+                          </span>
+                        )}
                         {detail.description}
                       </div>
                     )}
                   </div>
 
-                  <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                  <div ref={detailScrollRef} className="flex-1 overflow-y-auto p-4 space-y-4">
                     {detail.code ? (
-                      <div>
-                        <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">Código-fonte</h3>
-                        <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-900 p-3 font-mono text-xs leading-relaxed text-slate-100">
-                          {detail.code}
-                        </pre>
-                      </div>
+                      <CodePanel detail={detail} hoveredCalleeId={hoveredCalleeId} onSelect={setSelectedId} />
                     ) : (
-                      <div className="rounded-md border border-slate-800 bg-slate-900/40 p-3 text-xs text-slate-500">
+                      <div className="rounded-md border border-[#44475A] bg-[#282A36] p-3 text-xs text-[#6272A4]">
                         Função externa ao módulo (sem código-fonte local).
                       </div>
                     )}
@@ -340,10 +540,10 @@
                             <button
                               key={idx}
                               onClick={() => setSelectedId(c.id)}
-                              className="w-full truncate rounded border border-slate-800 bg-slate-900/60 px-2 py-1 text-left font-mono text-[11px] text-slate-300 hover:border-sky-500"
+                              className="w-full truncate rounded border border-[#44475A] bg-[#282A36] px-2 py-1 text-left font-mono text-[11px] text-[#F8F8F2] hover:border-[#8BE9FD]"
                               title={c.name}
                             >
-                              <span className="mr-1 text-[10px] text-slate-500">[{c.kind}]</span>
+                              <span className="mr-1 text-[10px] text-[#6272A4]">[{c.kind}]</span>
                               {shortFuncName(c.name, c.package)}
                             </button>
                           ))}
@@ -358,10 +558,12 @@
                             <button
                               key={idx}
                               onClick={() => setSelectedId(c.id)}
-                              className="w-full truncate rounded border border-slate-800 bg-slate-900/60 px-2 py-1 text-left font-mono text-[11px] text-slate-300 hover:border-sky-500"
+                              onMouseEnter={() => setHoveredCalleeId(c.id)}
+                              onMouseLeave={() => setHoveredCalleeId(null)}
+                              className="w-full truncate rounded border border-[#44475A] bg-[#282A36] px-2 py-1 text-left font-mono text-[11px] text-[#F8F8F2] hover:border-[#8BE9FD]"
                               title={c.name}
                             >
-                              <span className="mr-1 text-[10px] text-slate-500">[{c.kind}]</span>
+                              <span className="mr-1 text-[10px] text-[#6272A4]">[{c.kind}]</span>
                               {shortFuncName(c.name, c.package)}
                             </button>
                           ))}

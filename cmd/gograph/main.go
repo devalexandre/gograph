@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -24,6 +23,7 @@ import (
 	"github.com/devalexandre/gograph/internal/mcp"
 	"github.com/devalexandre/gograph/internal/server"
 	"github.com/devalexandre/gograph/internal/store"
+	"github.com/devalexandre/gograph/internal/watcher"
 )
 
 func main() {
@@ -890,7 +890,7 @@ func runWatch(args []string) error {
 	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
 	tests := fs.Bool("tests", false, "incluir arquivos _test.go")
 	chaOnly := fs.Bool("cha", false, "usar só CHA, sem VTA")
-	interval := fs.Duration("interval", time.Second, "intervalo de verificação de mudanças")
+	interval := fs.Duration("interval", 500*time.Millisecond, "debounce das mudanças")
 	fs.Parse(args)
 
 	dir := "."
@@ -905,90 +905,35 @@ func runWatch(args []string) error {
 		*dbPath = filepath.Join(dir, ".gograph", "graph.db")
 	}
 
-	reindex := func() {
-		res, err := indexer.Index(indexer.Options{Dir: dir, Tests: *tests, CHAOnly: *chaOnly})
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "[watch] erro ao indexar: %v\n", err)
-			return
-		}
-		st, err := store.Open(*dbPath)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "[watch] erro ao abrir banco: %v\n", err)
-			return
-		}
-		defer st.Close()
-		meta := map[string]string{"module": res.Module, "last_commit": gitHead(dir), "root": dir}
-		stats, err := st.ReplaceGraph(res.Functions, res.Edges, meta)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "[watch] erro ao gravar grafo: %v\n", err)
-			return
-		}
-		fmt.Printf("[watch %s] grafo atualizado: %d funções (+%d ~%d -%d), %d arestas\n",
-			time.Now().Format("15:04:05"), stats.Functions, stats.Added, stats.Changed, stats.Removed, stats.Edges)
-	}
-
-	fmt.Printf("monitorando %s -> %s (Ctrl+C para sair)\n", dir, *dbPath)
-	reindex()
-	prev := snapshotGoFiles(dir)
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	ticker := time.NewTicker(*interval)
-	defer ticker.Stop()
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-			cur := snapshotGoFiles(dir)
-			if !mapsEqual(prev, cur) {
-				prev = cur
-				reindex()
-			}
-		}
-	}
-}
-
-func snapshotGoFiles(dir string) map[string]int64 {
-	snap := map[string]int64{}
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		name := d.Name()
-		if d.IsDir() {
-			if name == ".git" || name == ".gograph" || name == "vendor" || name == "node_modules" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if strings.HasSuffix(name, ".go") || name == "go.mod" {
-			if info, err := d.Info(); err == nil {
-				snap[p] = info.ModTime().UnixNano() ^ info.Size()
-			}
-		}
-		return nil
+	wsvc := watcher.New(watcher.Options{
+		Dir:      dir,
+		DBPath:   *dbPath,
+		Tests:    *tests,
+		CHAOnly:  *chaOnly,
+		Debounce: *interval,
+		OnReindex: func(ev watcher.Event) {
+			fmt.Printf("[watch %s] +%d ~%d -%d funções, +%d -%d arestas\n",
+				time.Now().Format("15:04:05"), len(ev.AddedFuncs), len(ev.ChangedFuncs), len(ev.RemovedIDs), len(ev.AddedEdges), len(ev.RemovedEdges))
+		},
 	})
-	return snap
-}
-
-func mapsEqual(a, b map[string]int64) bool {
-	if len(a) != len(b) {
-		return false
+	fmt.Printf("monitorando %s -> %s (Ctrl+C para sair)\n", dir, *dbPath)
+	wsvc.Reindex(ctx)
+	if err := wsvc.Start(ctx); err != nil {
+		return err
 	}
-	for k, v := range a {
-		if bv, ok := b[k]; !ok || bv != v {
-			return false
-		}
-	}
-	return true
+	<-ctx.Done()
+	return nil
 }
 
 func runServer(args []string) error {
 	fs := flag.NewFlagSet("server", flag.ExitOnError)
 	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
 	addr := fs.String("addr", ":8080", "endereço HTTP do servidor visual")
+	model := fs.String("model", "", "modelo opcional no Ollama para atualizar descrições em segundo plano")
+	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama")
 	fs.Parse(args)
 
 	dir := "."
@@ -1008,7 +953,21 @@ func runServer(args []string) error {
 	}
 	defer st.Close()
 
-	h, err := server.Handler(st, dir)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	wsvc := watcher.New(watcher.Options{
+		Dir:        dir,
+		DBPath:     *dbPath,
+		Debounce:   500 * time.Millisecond,
+		Model:      *model,
+		OllamaHost: *host,
+	})
+	if err := wsvc.Start(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "aviso: observador fsnotify indisponível: %v\n", err)
+	}
+
+	h, err := server.Handler(st, dir, wsvc)
 	if err != nil {
 		return err
 	}
@@ -1052,42 +1011,35 @@ func runContext(args []string) error {
 		return nil
 	}
 
-	fmt.Printf("observando %s (debounce 5s, Ctrl+C para sair)...\n", absDir)
-	_ = contextgen.Run(opts)
-	prev := snapshotGoFiles(absDir)
-	var pendingChange bool
-	var lastChange time.Time
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-			cur := snapshotGoFiles(absDir)
-			if !mapsEqual(prev, cur) {
-				prev = cur
-				pendingChange = true
-				lastChange = time.Now()
+	fmt.Printf("observando %s (debounce 5s, Ctrl+C para sair)...\n", absDir)
+	_ = contextgen.Run(opts)
+	wsvc := watcher.New(watcher.Options{
+		Dir:        absDir,
+		DBPath:     *dbPath,
+		Debounce:   5 * time.Second,
+		Model:      *model,
+		OllamaHost: *host,
+		OnReindex: func(_ watcher.Event) {
+			if err := contextgen.Run(opts); err != nil {
+				fmt.Fprintf(os.Stderr, "[context watch] erro: %v\n", err)
 			}
-			if pendingChange && time.Since(lastChange) >= 5*time.Second {
-				pendingChange = false
-				if err := contextgen.Run(opts); err != nil {
-					fmt.Fprintf(os.Stderr, "[context watch] erro: %v\n", err)
-				}
-			}
-		}
+		},
+	})
+	if err := wsvc.Start(ctx); err != nil {
+		return err
 	}
+	<-ctx.Done()
+	return nil
 }
 
 func runMCP(args []string) error {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
 	dir := fs.String("dir", ".", "diretório do projeto Go")
 	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
+	watch := fs.Bool("watch", true, "mantém o grafo atualizado via observador único durante o servidor MCP")
 	fs.Parse(args)
 
 	absDir, err := filepath.Abs(*dir)
@@ -1102,5 +1054,16 @@ func runMCP(args []string) error {
 		return err
 	}
 	defer st.Close()
+
+	if *watch {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		wsvc := watcher.New(watcher.Options{
+			Dir:      absDir,
+			DBPath:   *dbPath,
+			Debounce: 500 * time.Millisecond,
+		})
+		_ = wsvc.Start(ctx)
+	}
 	return mcp.Serve(st, absDir, os.Stdin, os.Stdout)
 }
