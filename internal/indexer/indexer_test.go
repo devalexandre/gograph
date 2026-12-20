@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -118,5 +119,87 @@ func TestReplaceGraphKeepsDescriptions(t *testing.T) {
 	}
 	if desc != "d" || descHash != "h1" || hash != "h1-novo" {
 		t.Errorf("descrição não preservada: %q %q %q", desc, descHash, hash)
+	}
+}
+
+// Um pacote que deixa de compilar não pode levar embora as descrições nem as
+// arestas já gravadas, dele e de quem depende dele.
+func TestBrokenPackageKeepsGraph(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, src string) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const b = "package b\n\nimport (\n\t\"demo/a\"\n\t\"strings\"\n)\n\nfunc Order() string { return strings.ToUpper(a.Save()) }\n"
+	write("go.mod", "module demo\n\ngo 1.26\n")
+	write("a/a.go", "package a\n\nfunc Save() string { return \"x\" }\n\nfunc Old() {}\n")
+	write("b/b.go", b)
+	write("main.go", "package main\n\nimport \"demo/b\"\n\nfunc main() { println(b.Order()) }\n")
+
+	st, err := store.Open(filepath.Join(t.TempDir(), "g.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	index := func() store.Stats {
+		t.Helper()
+		res, err := Index(Options{Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stats, err := st.ReplaceGraph(res.Functions, res.Edges, map[string]string{}, res.SkippedPaths()...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stats
+	}
+	count := func(query string) int {
+		t.Helper()
+		var n int
+		if err := st.DB().QueryRow(query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	first := index()
+	if _, err := st.DB().Exec(`UPDATE functions SET description = 'd', desc_hash = hash WHERE external = 0`); err != nil {
+		t.Fatal(err)
+	}
+
+	// b quebra (e main com ele); a continua compilando e perde Old.
+	write("b/b.go", b+"\nfunc Bad() int { return \"x\" }\n")
+	write("a/a.go", "package a\n\nfunc Save() string { return \"x\" }\n")
+	broken := index()
+	if broken.Kept != 2 || broken.Removed != 1 || broken.Edges != first.Edges {
+		t.Errorf("stats com pacote quebrado: %+v (antes %+v)", broken, first)
+	}
+	if n := count(`SELECT COUNT(*) FROM functions WHERE name = 'strings.ToUpper'`); n != 1 {
+		t.Error("nó externo chamado por função preservada sumiu")
+	}
+
+	write("b/b.go", b)
+	fixed := index()
+	if fixed.Added != 0 || fixed.Kept != 0 || fixed.Edges != first.Edges {
+		t.Errorf("stats depois do conserto: %+v", fixed)
+	}
+	if n := count(`SELECT COUNT(*) FROM functions WHERE external = 0 AND description = 'd'`); n != 3 {
+		t.Errorf("descrições preservadas: %d, esperava 3", n)
+	}
+
+	// Um pacote apagado de verdade continua saindo do índice.
+	write("main.go", "package main\n\nfunc main() {}\n")
+	if err := os.RemoveAll(filepath.Join(dir, "b")); err != nil {
+		t.Fatal(err)
+	}
+	index()
+	if n := count(`SELECT COUNT(*) FROM functions WHERE package = 'demo/b'`); n != 0 {
+		t.Errorf("funções de pacote apagado no índice: %d", n)
 	}
 }

@@ -109,12 +109,17 @@ type Stats struct {
 	Added     int // funções do módulo que não existiam
 	Changed   int // funções do módulo com hash diferente
 	Removed   int
+	Kept      int // funções preservadas de pacotes que não compilam agora
 }
 
 // ReplaceGraph grava o grafo completo em uma transação. Funções que já
 // existiam mantêm id, description e desc_hash; a descrição fica obsoleta
 // quando desc_hash difere de hash.
-func (s *Store) ReplaceGraph(funcs []Function, edges []Edge, meta map[string]string) (Stats, error) {
+//
+// keepPackages são pacotes que existem mas não puderam ser indexados agora
+// (não compilam). As funções deles que não vierem em funcs continuam no banco
+// com descrição e arestas de saída, em vez de serem tratadas como removidas.
+func (s *Store) ReplaceGraph(funcs []Function, edges []Edge, meta map[string]string, keepPackages ...string) (Stats, error) {
 	var st Stats
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -176,6 +181,20 @@ func (s *Store) ReplaceGraph(funcs []Function, edges []Edge, meta map[string]str
 		}
 	}
 
+	kept, err := keptFunctions(tx, seen, keepPackages)
+	if err != nil {
+		return st, err
+	}
+	for name, external := range kept {
+		seen[name] = true
+		if external {
+			st.External++
+		} else {
+			st.Functions++
+			st.Kept++
+		}
+	}
+
 	del, err := tx.Prepare(`DELETE FROM functions WHERE name = ?`)
 	if err != nil {
 		return st, err
@@ -209,7 +228,21 @@ func (s *Store) ReplaceGraph(funcs []Function, edges []Edge, meta map[string]str
 		return st, err
 	}
 
-	if _, err := tx.Exec(`DELETE FROM edges`); err != nil {
+	// As arestas que saem de funções preservadas ficam como estavam.
+	delEdges, err := tx.Prepare(`DELETE FROM edges WHERE caller_id = ?`)
+	if err != nil {
+		return st, err
+	}
+	defer delEdges.Close()
+	for name, id := range ids {
+		if external, ok := kept[name]; ok && !external {
+			continue
+		}
+		if _, err := delEdges.Exec(id); err != nil {
+			return st, err
+		}
+	}
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM edges`).Scan(&st.Edges); err != nil {
 		return st, err
 	}
 	ins, err := tx.Prepare(`INSERT OR IGNORE INTO edges (caller_id, callee_id, kind) VALUES (?, ?, ?)`)
@@ -240,4 +273,41 @@ func (s *Store) ReplaceGraph(funcs []Function, edges []Edge, meta map[string]str
 		}
 	}
 	return st, tx.Commit()
+}
+
+// keptFunctions escolhe o que ReplaceGraph preserva: as funções dos pacotes em
+// packages que não estão em seen e os nós externos que elas chamam. O valor do
+// mapa indica se o nó é externo.
+func keptFunctions(tx *sql.Tx, seen map[string]bool, packages []string) (map[string]bool, error) {
+	kept := map[string]bool{}
+	collect := func(query, pkg string) error {
+		rows, err := tx.Query(query, pkg)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var caller, name string
+			var external bool
+			if err := rows.Scan(&caller, &name, &external); err != nil {
+				return err
+			}
+			if !seen[caller] && !seen[name] {
+				kept[name] = external
+			}
+		}
+		return rows.Err()
+	}
+	for _, pkg := range packages {
+		if err := collect(`SELECT name, name, external FROM functions WHERE package = ? AND external = 0`, pkg); err != nil {
+			return nil, err
+		}
+		if err := collect(`
+			SELECT f.name, c.name, c.external
+			FROM functions f JOIN edges e ON e.caller_id = f.id JOIN functions c ON c.id = e.callee_id
+			WHERE f.package = ? AND f.external = 0 AND c.external = 1`, pkg); err != nil {
+			return nil, err
+		}
+	}
+	return kept, nil
 }
