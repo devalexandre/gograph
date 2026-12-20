@@ -163,7 +163,7 @@ func handleRequest(st *store.Store, root string, req rpcRequest) rpcResponse {
 	}
 }
 
-const nameHelp = "Nome da função, completo ou só o final, por exemplo mux.(*Route).Match ou Route.Match"
+const nameHelp = "Nome da função, completo ou só o final, no formato pacote.Funcao ou pacote.(*Tipo).Metodo, como aparece na pergunta ou nas outras ferramentas"
 
 func toolsList() []toolDef {
 	strProp := func(desc string) map[string]any {
