@@ -24,12 +24,20 @@ QUANTOS = dict(chamadores=18, chamadas=26, impacto=18, sem_chamador=4, inexisten
 
 FRASES = {
     "pt": {
+        # As duas direções aparecem na voz ativa e na passiva: "chamadas por X" é o
+        # que X chama, e o modelo base confunde com quem chama X.
         "chamadores": ["Quem chama {}?", "Quem usa {} diretamente?", "Me diga os chamadores diretos de {}.",
-                       "De onde {} é chamada?", "Em quais funções aparece uma chamada a {}?", "Liste quem invoca {}."],
+                       "De onde {} é chamada?", "Em quais funções aparece uma chamada a {}?", "Liste quem invoca {}.",
+                       "Que funções chamam {}?", "{} é chamada por quais funções?", "Por quem {} é invocada?",
+                       "Quais funções do projeto fazem chamada a {}?"],
         "chamadas": ["O que {} chama dentro do projeto?", "De quais funções do projeto {} depende diretamente?",
                      "Liste as funções internas do projeto que {} invoca, sem contar bibliotecas.",
                      "Quais são as dependências diretas de {} no projeto? Deixe de fora a biblioteca padrão e pacotes externos.",
-                     "Dentro do corpo de {}, que funções deste projeto são usadas?"],
+                     "Dentro do corpo de {}, que funções deste projeto são usadas?",
+                     "Que funções são chamadas por {}?", "Quais funções do projeto são invocadas por {}?",
+                     "Que funções {} chama?", "Quais chamadas {} faz para outras funções do projeto?",
+                     "Liste as funções que são chamadas dentro de {}, só as do projeto.",
+                     "Quais funções deste projeto são usadas por {}? Não conte a biblioteca padrão."],
         "impacto": ["Vou alterar {}. O que pode quebrar, subindo até {n} níveis de chamadores?",
                     "Qual o impacto de mexer em {}, contando {n} níveis de quem chama?",
                     "Liste tudo que depende de {}, direta ou indiretamente, em no máximo {n} níveis.",
@@ -37,11 +45,17 @@ FRASES = {
     },
     "en": {
         "chamadores": ["Who calls {}?", "Who uses {} directly?", "Give me the direct callers of {}.",
-                       "Where is {} called from?", "In which functions is there a call to {}?", "List what invokes {}."],
+                       "Where is {} called from?", "In which functions is there a call to {}?", "List what invokes {}.",
+                       "Which functions call {}?", "{} is called by which functions?", "By whom is {} invoked?",
+                       "What project functions make a call to {}?"],
         "chamadas": ["What does {} call inside the project?", "Which project functions does {} directly depend on?",
                      "List the project's own functions that {} invokes, not counting libraries.",
                      "What are the direct in-project dependencies of {}? Leave out the standard library and external packages.",
-                     "Inside the body of {}, which functions of this project are used?"],
+                     "Inside the body of {}, which functions of this project are used?",
+                     "Which functions are called by {}?", "Which project functions get invoked by {}?",
+                     "Which functions does {} call?", "What calls does {} make to other project functions?",
+                     "List the functions that are called inside {}, only the project's own.",
+                     "Which functions of this project are used by {}? Skip the standard library."],
         "impacto": ["I am about to change {}. What could break, going up to {n} levels of callers?",
                     "What is the impact of touching {}, counting {n} levels of callers?",
                     "List everything that depends on {}, directly or not, within at most {n} levels.",
