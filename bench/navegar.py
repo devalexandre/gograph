@@ -3,6 +3,7 @@
 Uso:
   python3 bench/navegar.py perguntas --corpus DIR --out medicao/navegacao.json
   python3 bench/navegar.py medir --corpus DIR --model M [--limit N]
+  python3 bench/navegar.py recorrigir RESULTADO.jsonl...
   python3 bench/navegar.py comparar BASE.jsonl CANDIDATO.jsonl
 
 As perguntas e o gabarito saem do grafo, sem modelo nenhum, sempre iguais para
@@ -146,7 +147,9 @@ def conversar(host, modelo, msgs, tools):
 def normalizar(nome):
     # Aceita pkg.(*T).M, pkg.T.M e o caminho completo: o que importa é a função.
     nome = re.sub(r"^[\s\-*`\d.)]*(\[\w+\]\s*)?", "", nome).strip().strip("`")
-    nome = re.sub(r"\s+\(.*$", "", nome).strip("`,;. ")
+    # O que vem depois do nome só pode ser anotação copiada da ferramenta:
+    # [static], (arquivo:linha), ": descrição". Texto corrido não é nome.
+    nome = re.sub(r"`?:?\s+[\[(:–-].*$|:\s.*$", "", nome).strip("`,;:. ")
     return re.sub(r"\(\*?(\w+)\)", r"\1", nome).rsplit("/", 1)[-1]
 
 
@@ -161,6 +164,19 @@ def extrair(texto):
         if n and n.lower() not in ("nenhuma", "nenhum") and "." in n and " " not in n:
             nomes.add(n)
     return nomes
+
+
+def corrigir(texto, gabarito):
+    """Compara o texto final do modelo com o gabarito."""
+    dados = extrair(texto)
+    ouro = {normalizar(n) for n in gabarito}
+    achou = dados or set()
+    certos = len(achou & ouro)
+    prec = certos / len(achou) if achou else float(not ouro)
+    rec = certos / len(ouro) if ouro else float(not achou)
+    return dict(gabarito=sorted(ouro), resposta=sorted(achou), formato=dados is not None,
+                certo=dados is not None and achou == ouro,
+                f1=0.0 if dados is None or prec + rec == 0 else 2 * prec * rec / (prec + rec))
 
 
 def responder(mcp, tools, host, modelo, q):
@@ -183,15 +199,7 @@ def responder(mcp, tools, host, modelo, q):
             invalidas += nome not in validas
             passos.append(dict(ferramenta=nome, args=args, erro=erro))
             msgs.append({"role": "tool", "tool_name": nome, "content": saida})
-    dados = extrair(texto)
-    ouro = {normalizar(n) for n in q["gabarito"]}
-    achou = dados or set()
-    certos = len(achou & ouro)
-    prec = certos / len(achou) if achou else float(not ouro)
-    rec = certos / len(ouro) if ouro else float(not achou)
-    return dict(id=q["id"], tipo=q["tipo"], pergunta=q["pergunta"], gabarito=sorted(ouro), resposta=sorted(achou),
-                formato=dados is not None, certo=dados is not None and achou == ouro,
-                f1=0.0 if dados is None or prec + rec == 0 else 2 * prec * rec / (prec + rec),
+    return dict(id=q["id"], tipo=q["tipo"], pergunta=q["pergunta"], **corrigir(texto, q["gabarito"]),
                 chamadas=len(passos), invalidas=invalidas, passos=passos, texto=texto)
 
 
@@ -239,6 +247,19 @@ def medir(a):
     resumo([feitos[q["id"]] for q in qs if q["id"] in feitos])
 
 
+def recorrigir(a):
+    """Refaz a correção a partir dos textos gravados, sem chamar o modelo."""
+    for path in a.arquivos:
+        rs = ler(path)
+        antes = sum(r["certo"] for r in rs)
+        for r in rs:
+            r.update(corrigir(r["texto"], r["gabarito"]))
+        with open(path, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rs)
+        print(f"{os.path.basename(path)}: {antes} -> {sum(r['certo'] for r in rs)} certas de {len(rs)}")
+    return 0
+
+
 def comparar(a):
     base, cand = ({r["id"]: r for r in ler(p)} for p in (a.base, a.candidato))
     if set(base) != set(cand):
@@ -266,6 +287,7 @@ def main():
     p.add_argument("--corpus", default="corpus"); p.add_argument("--perguntas", default="medicao/navegacao.json")
     p.add_argument("--model", required=True); p.add_argument("--host", default="http://localhost:11434")
     p.add_argument("--bin", default="./bin/gograph"); p.add_argument("--out"); p.add_argument("--limit", type=int, default=0)
+    p = sub.add_parser("recorrigir"); p.add_argument("arquivos", nargs="+")
     p = sub.add_parser("comparar"); p.add_argument("base"); p.add_argument("candidato")
     a = ap.parse_args()
     if a.cmd == "perguntas":
@@ -275,7 +297,7 @@ def main():
             json.dump(qs, f, ensure_ascii=False, indent=1)
         print(len(qs), "perguntas:", dict(collections.Counter(q["tipo"] for q in qs)))
         return 0
-    return medir(a) if a.cmd == "medir" else comparar(a)
+    return {"medir": medir, "recorrigir": recorrigir, "comparar": comparar}[a.cmd](a)
 
 
 if __name__ == "__main__":
