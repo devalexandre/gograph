@@ -62,6 +62,8 @@ FRASES = {
                     "If {} behaves differently, which functions feel it up to {n} levels above?"],
     },
 }
+PASSIVA = re.compile(r"\b(é|são|is|are|get) (chamad|invocad|usad|called|invoked|used)|^Por quem|^By whom")
+PESO_PASSIVA = 0.5
 VERBOS = ["Rebuild", "Migrate", "Throttle", "Reconcile", "Archive", "Prune", "Escalate", "Hydrate"]
 COISAS = ["LedgerSnapshot", "BillingWindow", "AuditTrail", "RegionQuota", "VoucherBatch", "ShardLease", "ConsentRecord"]
 
@@ -242,7 +244,13 @@ def do_repo(corpus, repo, binario, frases):
             if cond(i):
                 n += fazer(i, rnd.choice(("pt", "en")))
 
-    frase = lambda lang, tipo, nome, n=2: rnd.choice(FRASES[lang][tipo]).replace("{n}", str(n)).replace("{}", nome)
+    def frase(lang, tipo, nome, n=2):
+        lista = FRASES[lang][tipo]
+        # Metade na voz passiva: é a forma que o modelo mais confunde de direção.
+        if tipo in ("chamadas", "chamadores"):
+            passiva = rnd.random() < PESO_PASSIVA
+            lista = [t for t in lista if bool(PASSIVA.search(t)) == passiva]
+        return rnd.choice(lista).replace("{n}", str(n)).replace("{}", nome)
     try:
         preencher("chamadores", lambda i: g.unica(i) and 1 <= len(g.entra[i]) <= 12, lambda i, l: add(
             l, frase(l, "chamadores", g.curto(i)), [("who_calls", {"name": g.curto(i)})], nomes(g.entra[i]), "chamadores"))
