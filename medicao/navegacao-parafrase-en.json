@@ -1,0 +1,122 @@
+[
+ {
+  "id": "gorilla__mux-parafrase-6",
+  "repo": "gorilla__mux",
+  "tipo": "parafrase",
+  "pergunta": "I need to list the query string patterns a route accepts, to generate docs. Which function gives me that?",
+  "gabarito": [
+   "github.com/gorilla/mux.(*Route).GetQueriesTemplates"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "gorilla__mux-parafrase-7",
+  "repo": "gorilla__mux",
+  "tipo": "parafrase",
+  "pergunta": "Where do I get the final regex a route uses to compare the request path?",
+  "gabarito": [
+   "github.com/gorilla/mux.(*Route).GetPathRegexp"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "charmbracelet__bubbletea-parafrase-6",
+  "repo": "charmbracelet__bubbletea",
+  "tipo": "parafrase",
+  "pergunta": "Which function sets up a new program with the defaults plus whatever options the user passed?",
+  "gabarito": [
+   "charm.land/bubbletea/v2.NewProgram"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "charmbracelet__bubbletea-parafrase-7",
+  "repo": "charmbracelet__bubbletea",
+  "tipo": "parafrase",
+  "pergunta": "Which option lets me pass my own context so I can cancel the program from outside?",
+  "gabarito": [
+   "charm.land/bubbletea/v2.WithContext"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "FiloSottile__mkcert-parafrase-6",
+  "repo": "FiloSottile__mkcert",
+  "tipo": "parafrase",
+  "pergunta": "Where is the serial for certificates picked at random?",
+  "gabarito": [
+   "filippo.io/mkcert.randomSerialNumber"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "FiloSottile__mkcert-parafrase-7",
+  "repo": "FiloSottile__mkcert",
+  "tipo": "parafrase",
+  "pergunta": "Which function issues the certificate for the requested domains and saves the files?",
+  "gabarito": [
+   "filippo.io/mkcert.(*mkcert).makeCert"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "docker__compose-parafrase-6",
+  "repo": "docker__compose",
+  "tipo": "parafrase",
+  "pergunta": "Where is the project loaded when the user runs a one-off command on a single service (docker compose run)?",
+  "gabarito": [
+   "github.com/docker/compose/v5/cmd/compose.runProject"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "docker__compose-parafrase-7",
+  "repo": "docker__compose",
+  "tipo": "parafrase",
+  "pergunta": "Which function walks the services backwards, starting with the ones nobody depends on?",
+  "gabarito": [
+   "github.com/docker/compose/v5/internal/depgraph.InReverseDependencyOrder"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "qax-os__excelize-parafrase-6",
+  "repo": "qax-os__excelize",
+  "tipo": "parafrase",
+  "pergunta": "Where is a time written only as minutes and seconds turned into numbers?",
+  "gabarito": [
+   "github.com/xuri/excelize/v2.strToTimePatternHandler3"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "qax-os__excelize-parafrase-7",
+  "repo": "qax-os__excelize",
+  "tipo": "parafrase",
+  "pergunta": "Which function checks the parameters shared by the inverse F distribution formulas?",
+  "gabarito": [
+   "github.com/xuri/excelize/v2.(*formulaFuncs).prepareFinvArgs"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "nektos__act-parafrase-6",
+  "repo": "nektos__act",
+  "tipo": "parafrase",
+  "pergunta": "How do I know whether an action runs in a Docker container?",
+  "gabarito": [
+   "github.com/nektos/act/pkg/model.ActionRunsUsing.IsDocker"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "nektos__act-parafrase-7",
+  "repo": "nektos__act",
+  "tipo": "parafrase",
+  "pergunta": "Which function loads the actions schema that ships inside the binary?",
+  "gabarito": [
+   "github.com/nektos/act/pkg/schema.GetActionSchema"
+  ],
+  "lang": "en"
+ }
+]
