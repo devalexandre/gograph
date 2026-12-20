@@ -1,11 +1,15 @@
 package mcp
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/devalexandre/gograph/internal/search"
+	"github.com/devalexandre/gograph/internal/store"
 )
 
 const (
@@ -21,24 +25,24 @@ var plainReceiver = strings.NewReplacer("(*", "", "(", "", ")", "")
 // Route.Match, mux.(*Route).Match). Quando o nome serve para mais de uma
 // função, devolve um erro que lista as candidatas em vez de escolher calada:
 // uma escolha errada viraria uma resposta errada sem ninguém perceber.
-func findFunc(db *sql.DB, name string) (*funcInfo, error) {
+func findFunc(db *sql.DB, name string) (*search.Func, error) {
 	if name == "" {
-		return nil, fmt.Errorf("name obrigatório")
+		return nil, fmt.Errorf("name is required")
 	}
-	funcs, err := loadFuncs(db)
+	funcs, err := search.LoadFuncs(db)
 	if err != nil {
 		return nil, err
 	}
 	for _, f := range funcs {
-		if f.name == name {
+		if f.Name == name {
 			return f, nil
 		}
 	}
 	want := strings.ToLower(plainReceiver.Replace(name))
-	match := func(ok func(full string) bool) []*funcInfo {
-		var out []*funcInfo
+	match := func(ok func(full string) bool) []*search.Func {
+		var out []*search.Func
 		for _, f := range funcs {
-			if ok(strings.ToLower(plainReceiver.Replace(f.name))) {
+			if ok(strings.ToLower(plainReceiver.Replace(f.Name))) {
 				out = append(out, f)
 			}
 		}
@@ -49,9 +53,9 @@ func findFunc(db *sql.DB, name string) (*funcInfo, error) {
 	})
 	// Maiúsculas desempatam: ReleaseTerminal e releaseTerminal são funções distintas.
 	if len(found) > 1 {
-		var exact []*funcInfo
+		var exact []*search.Func
 		for _, f := range found {
-			if strings.HasSuffix(plainReceiver.Replace(f.name), plainReceiver.Replace(name)) {
+			if strings.HasSuffix(plainReceiver.Replace(f.Name), plainReceiver.Replace(name)) {
 				exact = append(exact, f)
 			}
 		}
@@ -63,22 +67,22 @@ func findFunc(db *sql.DB, name string) (*funcInfo, error) {
 	case len(found) == 1:
 		return found[0], nil
 	case len(found) > 1:
-		return nil, fmt.Errorf("há %d funções com o nome %s; repita com o nome completo de uma delas:\n%s", len(found), name, nameList(found))
+		return nil, fmt.Errorf("%d functions match %s; repeat with the full name of one of them:\n%s", len(found), name, nameList(found))
 	}
-	if similar := searchFuncs(funcs, name, 5); len(similar) > 0 {
-		return nil, fmt.Errorf("não existe função %s neste projeto. Nomes parecidos, que são outras funções:\n%s", name, nameList(similar))
+	if similar := search.Lexical(funcs, name, 5); len(similar) > 0 {
+		return nil, fmt.Errorf("function %s does not exist in this project. Similar names, which are other functions:\n%s", name, nameList(similar))
 	}
-	return nil, fmt.Errorf("não existe função %s neste projeto", name)
+	return nil, fmt.Errorf("function %s does not exist in this project", name)
 }
 
-func nameList(funcs []*funcInfo) string {
+func nameList(funcs []*search.Func) string {
 	var b strings.Builder
 	for i, f := range funcs {
 		if i == maxListed {
-			fmt.Fprintf(&b, "(e mais %d)\n", len(funcs)-i)
+			fmt.Fprintf(&b, "(and %d more)\n", len(funcs)-i)
 			break
 		}
-		fmt.Fprintf(&b, "- %s (%s:%d)\n", f.name, f.file, f.lineStart)
+		fmt.Fprintf(&b, "- %s (%s:%d)\n", f.Name, f.File, f.LineStart)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -98,11 +102,11 @@ func neighbors(db *sql.DB, id int64, callers bool) ([]neighbor, error) {
 		from, to = to, from
 	}
 	rows, err := db.Query(`
-		SELECT f.id, f.name, f.file, f.line_start, COALESCE(f.description, ''), f.external, group_concat(e.kind, ', ')
-		FROM edges e JOIN functions f ON f.id = e.`+to+`
+		SELECT f.ID, f.Name, f.File, f.line_start, COALESCE(f.description, ''), f.external, group_concat(e.kind, ', ')
+		FROM edges e JOIN functions f ON f.ID = e.`+to+`
 		WHERE e.`+from+` = ?
-		GROUP BY f.id
-		ORDER BY f.external, f.name`, id)
+		GROUP BY f.ID
+		ORDER BY f.external, f.Name`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +118,7 @@ func neighbors(db *sql.DB, id int64, callers bool) ([]neighbor, error) {
 		if err := rows.Scan(&n.id, &n.name, &n.file, &n.line, &desc, &n.external, &n.kinds); err != nil {
 			return nil, err
 		}
-		n.purpose = purposeOf(desc)
+		n.purpose = search.Purpose(desc)
 		out = append(out, n)
 	}
 	return out, rows.Err()
@@ -123,7 +127,7 @@ func neighbors(db *sql.DB, id int64, callers bool) ([]neighbor, error) {
 func writeNeighbors(b *strings.Builder, list []neighbor) {
 	for i, n := range list {
 		if i == maxListed {
-			fmt.Fprintf(b, "(e mais %d)\n", len(list)-i)
+			fmt.Fprintf(b, "(and %d more)\n", len(list)-i)
 			return
 		}
 		fmt.Fprintf(b, "- %s [%s]", n.name, n.kinds)
@@ -137,26 +141,25 @@ func writeNeighbors(b *strings.Builder, list []neighbor) {
 	}
 }
 
-func toolSearch(db *sql.DB, query string) (string, error) {
+func toolSearch(ctx context.Context, st *store.Store, finder *search.Finder, query string) (string, error) {
 	if query == "" {
-		return "", fmt.Errorf("query obrigatória")
+		return "", fmt.Errorf("query is required")
 	}
-	funcs, err := loadFuncs(db)
+	found, err := finder.Search(ctx, st, query, maxSearchResults)
 	if err != nil {
 		return "", err
 	}
-	found := searchFuncs(funcs, query, maxSearchResults)
 	if len(found) == 0 {
-		return "Nenhuma função encontrada para: " + query, nil
+		return "No function found for: " + query, nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Funções mais relevantes para %q, da mais para a menos parecida:\n", query)
+	fmt.Fprintf(&b, "Most relevant functions for %q, best match first:\n", query)
 	for _, f := range found {
-		fmt.Fprintf(&b, "- %s (%s:%d)\n", f.name, f.file, f.lineStart)
-		if f.purpose != "" {
-			fmt.Fprintf(&b, "  %s\n", f.purpose)
+		fmt.Fprintf(&b, "- %s (%s:%d)\n", f.Name, f.File, f.LineStart)
+		if f.Purpose != "" {
+			fmt.Fprintf(&b, "  %s\n", f.Purpose)
 		} else {
-			fmt.Fprintf(&b, "  %s\n", f.signature)
+			fmt.Fprintf(&b, "  %s\n", f.Signature)
 		}
 	}
 	return strings.TrimRight(b.String(), "\n"), nil
@@ -167,15 +170,15 @@ func toolWhoCalls(db *sql.DB, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	list, err := neighbors(db, f.id, true)
+	list, err := neighbors(db, f.ID, true)
 	if err != nil {
 		return "", err
 	}
 	if len(list) == 0 {
-		return fmt.Sprintf("Nenhuma função do projeto chama %s.", f.name), nil
+		return fmt.Sprintf("No function in the project calls %s.", f.Name), nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d funções CHAMAM %s:\n", len(list), f.name)
+	fmt.Fprintf(&b, "%d function(s) CALL %s:\n", len(list), f.Name)
 	writeNeighbors(&b, list)
 	return strings.TrimRight(b.String(), "\n"), nil
 }
@@ -185,7 +188,7 @@ func toolCallsMadeBy(db *sql.DB, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	list, err := neighbors(db, f.id, false)
+	list, err := neighbors(db, f.ID, false)
 	if err != nil {
 		return "", err
 	}
@@ -199,13 +202,13 @@ func toolCallsMadeBy(db *sql.DB, name string) (string, error) {
 	}
 	var b strings.Builder
 	if len(own) == 0 {
-		fmt.Fprintf(&b, "%s não chama nenhuma função do projeto.\n", f.name)
+		fmt.Fprintf(&b, "%s calls no project function.\n", f.Name)
 	} else {
-		fmt.Fprintf(&b, "Funções do projeto chamadas POR %s (%d):\n", f.name, len(own))
+		fmt.Fprintf(&b, "Project functions called BY %s (%d):\n", f.Name, len(own))
 		writeNeighbors(&b, own)
 	}
 	if len(external) > 0 {
-		fmt.Fprintf(&b, "Da stdlib e de dependências (%d):\n", len(external))
+		fmt.Fprintf(&b, "From the standard library and dependencies (%d):\n", len(external))
 		writeNeighbors(&b, external)
 	}
 	return strings.TrimRight(b.String(), "\n"), nil
@@ -218,8 +221,8 @@ func toolImpact(db *sql.DB, name string, depth int) (string, error) {
 		return "", err
 	}
 	depth = max(1, min(depth, maxImpactDepth))
-	seen := map[int64]bool{f.id: true}
-	level := []int64{f.id}
+	seen := map[int64]bool{f.ID: true}
+	level := []int64{f.ID}
 	var b strings.Builder
 	total := 0
 	for d := 1; d <= depth && len(level) > 0; d++ {
@@ -240,9 +243,9 @@ func toolImpact(db *sql.DB, name string, depth int) (string, error) {
 			break
 		}
 		if d == 1 {
-			b.WriteString("Nível 1 (chamam a função diretamente):\n")
+			b.WriteString("Level 1 (call the function directly):\n")
 		} else {
-			fmt.Fprintf(&b, "Nível %d (chamam alguma do nível %d):\n", d, d-1)
+			fmt.Fprintf(&b, "Level %d (call something from level %d):\n", d, d-1)
 		}
 		writeNeighbors(&b, next)
 		total += len(next)
@@ -252,9 +255,9 @@ func toolImpact(db *sql.DB, name string, depth int) (string, error) {
 		}
 	}
 	if total == 0 {
-		return fmt.Sprintf("Nenhuma função do projeto chama %s; mudar o comportamento dela não afeta outras funções pelo grafo.", f.name), nil
+		return fmt.Sprintf("No function in the project calls %s; changing it affects no other function in the graph.", f.Name), nil
 	}
-	return fmt.Sprintf("Mudar %s afeta %d funções em até %d níveis de chamadores:\n%s", f.name, total, depth, strings.TrimRight(b.String(), "\n")), nil
+	return fmt.Sprintf("Changing %s affects %d function(s) within %d level(s) of callers:\n%s", f.Name, total, depth, strings.TrimRight(b.String(), "\n")), nil
 }
 
 func toolGetFunction(db *sql.DB, root, name string, withCode bool) (string, error) {
@@ -263,13 +266,13 @@ func toolGetFunction(db *sql.DB, root, name string, withCode bool) (string, erro
 		return "", err
 	}
 	if !withCode {
-		purpose := f.purpose
+		purpose := f.Purpose
 		if purpose == "" {
-			purpose = "(sem descrição)"
+			purpose = "(no description)"
 		}
-		return fmt.Sprintf("Função: %s\nLocal: %s:%d-%d\nAssinatura: %s\nDescrição: %s", f.name, f.file, f.lineStart, f.lineEnd, f.signature, purpose), nil
+		return fmt.Sprintf("Function: %s\nLocation: %s:%d-%d\nSignature: %s\nDescription: %s", f.Name, f.File, f.LineStart, f.LineEnd, f.Signature, purpose), nil
 	}
-	path := f.file
+	path := f.File
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
 	}
@@ -278,14 +281,14 @@ func toolGetFunction(db *sql.DB, root, name string, withCode bool) (string, erro
 		return "", err
 	}
 	lines := strings.Split(string(data), "\n")
-	if f.lineStart < 1 || f.lineStart > f.lineEnd || f.lineEnd > len(lines) {
-		return "", fmt.Errorf("o índice está desatualizado para %s; rode gograph index", f.name)
+	if f.LineStart < 1 || f.LineStart > f.LineEnd || f.LineEnd > len(lines) {
+		return "", fmt.Errorf("the index is out of date for %s; run gograph index", f.Name)
 	}
-	code := lines[f.lineStart-1 : f.lineEnd]
+	code := lines[f.LineStart-1 : f.LineEnd]
 	note := ""
 	if len(code) > maxCodeLines {
-		note = fmt.Sprintf("\n(cortada: %d de %d linhas)", maxCodeLines, len(code))
+		note = fmt.Sprintf("\n(truncated: %d of %d lines)", maxCodeLines, len(code))
 		code = code[:maxCodeLines]
 	}
-	return fmt.Sprintf("%s (%s:%d-%d)\n%s%s", f.name, f.file, f.lineStart, f.lineEnd, strings.Join(code, "\n"), note), nil
+	return fmt.Sprintf("%s (%s:%d-%d)\n%s%s", f.Name, f.File, f.LineStart, f.LineEnd, strings.Join(code, "\n"), note), nil
 }

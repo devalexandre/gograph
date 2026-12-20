@@ -483,8 +483,8 @@ func (s *Service) generateOneDesc(ctx context.Context, job descJob) (string, err
 		"stream": false,
 		"think":  false,
 		"messages": []map[string]string{
-			{"role": "system", "content": describe.SystemPrompt},
-			{"role": "user", "content": "Função Go:\n```go\n" + code + "\n```"},
+			{"role": "system", "content": describe.SystemPromptFor(describe.LangEN)},
+			{"role": "user", "content": "Go function:\n```go\n" + code + "\n```"},
 		},
 		"options": map[string]any{"temperature": 0, "num_predict": 300},
 	})

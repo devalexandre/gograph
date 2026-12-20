@@ -1,11 +1,13 @@
 package mcp
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/devalexandre/gograph/internal/search"
 	"github.com/devalexandre/gograph/internal/store"
 )
 
@@ -53,18 +55,18 @@ func TestTools(t *testing.T) {
 		args      map[string]any
 		want, not []string
 	}{
-		{"who_calls", map[string]any{"name": "matchHost"}, []string{"1 funções CHAMAM", "(*Route).Match"}, []string{"normalize", "main"}},
-		{"who_calls", map[string]any{"name": "main"}, []string{"Nenhuma função do projeto chama"}, nil},
+		{"who_calls", map[string]any{"name": "matchHost"}, []string{"1 function(s) CALL", "(*Route).Match"}, []string{"normalize", "main"}},
+		{"who_calls", map[string]any{"name": "main"}, []string{"No function in the project calls"}, nil},
 		{"calls_made_by", map[string]any{"name": "matchHost"}, []string{"p.normalize [", "Padroniza", "strings.ToLower"}, []string{"Route"}},
-		{"impact", map[string]any{"name": "normalize"}, []string{"afeta 2 funções", "matchHost", "Nível 2", "(*Route).Match"}, []string{"p.main"}},
-		{"impact", map[string]any{"name": "normalize", "depth": "3"}, []string{"afeta 3 funções", "p.main"}, nil},
+		{"impact", map[string]any{"name": "normalize"}, []string{"affects 2 function(s)", "matchHost", "Level 2", "(*Route).Match"}, []string{"p.main"}},
+		{"impact", map[string]any{"name": "normalize", "depth": "3"}, []string{"affects 3 function(s)", "p.main"}, nil},
 		{"get_function", map[string]any{"name": "p.Route.Match"}, []string{"p.(*Route).Match"}, nil},
 		{"get_function", map[string]any{"name": "release"}, []string{"p.go:60-61"}, nil},
 		{"get_code", map[string]any{"name": "normalize"}, []string{"println(1)"}, []string{"package p"}},
 		// A busca acha pela descrição, com outra flexão e sem acento.
 		{"search_functions", map[string]any{"query": "padronizar endereco"}, []string{"p.normalize"}, []string{"matchHost"}},
 	} {
-		got, err := callTool(st, root, tc.tool, tc.args)
+		got, err := callTool(context.Background(), st, root, &search.Finder{}, tc.tool, tc.args)
 		if err != nil {
 			t.Errorf("%s %v: %v", tc.tool, tc.args, err)
 			continue
@@ -84,12 +86,12 @@ func TestTools(t *testing.T) {
 
 func TestNameErrors(t *testing.T) {
 	st, root := graph(t)
-	_, err := callTool(st, root, "who_calls", map[string]any{"name": "Match"})
+	_, err := callTool(context.Background(), st, root, &search.Finder{}, "who_calls", map[string]any{"name": "Match"})
 	if err == nil || !strings.Contains(err.Error(), "(*Route).Match") || !strings.Contains(err.Error(), "(*Router).Match") {
 		t.Errorf("nome ambíguo deveria listar as candidatas: %v", err)
 	}
-	_, err = callTool(st, root, "who_calls", map[string]any{"name": "p.normalizeAll"})
-	if err == nil || !strings.Contains(err.Error(), "não existe função") {
+	_, err = callTool(context.Background(), st, root, &search.Finder{}, "who_calls", map[string]any{"name": "p.normalizeAll"})
+	if err == nil || !strings.Contains(err.Error(), "does not exist") {
 		t.Errorf("função inexistente não pode virar outra: %v", err)
 	}
 }

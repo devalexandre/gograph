@@ -75,6 +75,9 @@ func (o *Ollama) Generate(ctx context.Context, system, user string) (string, err
 		"options": map[string]any{"temperature": 0, "num_ctx": 8192, "num_predict": 700},
 	}
 	if o.isTuned(ctx) {
+		if system != SystemPrompt {
+			return "", fmt.Errorf("o modelo %s foi treinado só em português; use -lang pt", o.Model)
+		}
 		// O modelo treinado aprendeu o formato com os campos numa ordem fixa.
 		// O esquema imporia outra ordem (alfabética) e o tiraria do que ele
 		// viu no treino; a validação de Parse cobre os deslizes.

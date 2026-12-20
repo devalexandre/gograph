@@ -25,6 +25,7 @@ import (
 	"github.com/devalexandre/gograph/internal/indexer"
 	"github.com/devalexandre/gograph/internal/manifest"
 	"github.com/devalexandre/gograph/internal/mcp"
+	"github.com/devalexandre/gograph/internal/search"
 	"github.com/devalexandre/gograph/internal/server"
 	"github.com/devalexandre/gograph/internal/store"
 	"github.com/devalexandre/gograph/internal/watcher"
@@ -49,6 +50,10 @@ func main() {
 		err = runMCP(os.Args[2:])
 	case "describe":
 		err = runDescribe(os.Args[2:])
+	case "embed":
+		err = runEmbed(os.Args[2:])
+	case "search":
+		err = runSearch(os.Args[2:])
 	case "corpus":
 		err = runCorpus(os.Args[2:])
 	case "bench":
@@ -78,6 +83,8 @@ comandos:
   context [opções]          gera e mantém AGENTS.md e .gograph/ARCHITECTURE.md
   mcp [opções]              inicia servidor MCP via stdio sobre o grafo
   describe [opções] [dir]   gera as descrições das funções pendentes
+  embed [opções] [dir]      gera os vetores da busca semântica (depois do describe)
+  search [opções] <frase>   procura funções pelo que elas fazem ou pelo nome
   bench [opções] [dir]      mede se um modelo escreve funções que compilam e passam nos testes
   corpus <etapa> [opções]   monta o dataset com repositórios open source
                             (etapas: search, add, fetch, index, describe, implement, status)
@@ -221,6 +228,8 @@ func runDescribe(args []string) error {
 	limit := fs.Int("limit", 0, "máximo de funções nesta rodada (0 = todas)")
 	match := fs.String("match", "", "só funções cujo nome contém este texto")
 	maxLines := fs.Int("max-lines", 400, "pula funções com mais linhas que isso (0 = sem limite)")
+	lang := fs.String("lang", describe.LangEN, "idioma das descrições: en ou pt")
+	refresh := fs.Bool("refresh", false, "refaz também as descrições que estão em outro idioma")
 	jsonl := fs.String("jsonl", "", "acrescenta entrada e saída de cada descrição neste arquivo JSONL (dataset)")
 	fs.Parse(args)
 
@@ -252,7 +261,8 @@ func runDescribe(args []string) error {
 
 	opts := describe.Options{
 		Root: dir, Backend: be, Workers: *workers, Limit: *limit, Match: *match, MaxLines: *maxLines,
-		Repair:   bf.backend == "ollama",
+		Repair: bf.backend == "ollama",
+		Lang:   *lang, Refresh: *refresh,
 		Progress: progressLine,
 	}
 	if *jsonl != "" {
@@ -1180,6 +1190,8 @@ func runMCP(args []string) error {
 	dir := fs.String("dir", ".", "diretório do projeto Go")
 	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
 	watch := fs.Bool("watch", true, "mantém o grafo atualizado via observador único durante o servidor MCP")
+	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama, usado pela busca semântica")
+	mode := fs.String("search", search.ModeAuto, "busca: auto, texto ou vetores (auto usa vetores quando o índice tem)")
 	fs.Parse(args)
 
 	absDir, err := filepath.Abs(*dir)
@@ -1208,7 +1220,7 @@ func runMCP(args []string) error {
 		})
 		_ = wsvc.Start(rootCtx)
 	}
-	err = mcp.ServeContext(rootCtx, st, absDir, os.Stdin, os.Stdout)
+	err = mcp.ServeContext(rootCtx, st, absDir, &search.Finder{Host: *host, Mode: *mode}, os.Stdin, os.Stdout)
 	if wsvc != nil {
 		wsvc.Close()
 	}
@@ -1216,4 +1228,76 @@ func runMCP(args []string) error {
 		fmt.Fprintln(os.Stderr, "encerrado")
 	}
 	return err
+}
+
+// openIndex abre o índice de dir, que precisa já existir.
+func openIndex(dir, dbPath string) (*store.Store, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	if dbPath == "" {
+		dbPath = filepath.Join(dir, ".gograph", "graph.db")
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		return nil, fmt.Errorf("índice não encontrado em %s; rode gograph index primeiro", dbPath)
+	}
+	return store.Open(dbPath)
+}
+
+func runEmbed(args []string) error {
+	fs := flag.NewFlagSet("embed", flag.ExitOnError)
+	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
+	model := fs.String("model", search.DefaultModel, "modelo de embeddings no Ollama")
+	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama")
+	fs.Parse(args)
+	dir := "."
+	if fs.NArg() > 0 {
+		dir = fs.Arg(0)
+	}
+	st, err := openIndex(dir, *dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	start := time.Now()
+	done, total, err := search.Embed(ctx, st, &search.Ollama{Host: *host, Model: *model})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("vetores:   %d gerados, %d já estavam em dia\nmodelo:    %s\ntempo:     %s\n", done, total-done, *model, round(time.Since(start)))
+	return nil
+}
+
+func runSearch(args []string) error {
+	fs := flag.NewFlagSet("search", flag.ExitOnError)
+	dir := fs.String("dir", ".", "diretório do projeto Go")
+	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
+	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama")
+	mode := fs.String("search", search.ModeAuto, "busca: auto, texto ou vetores (auto usa vetores quando o índice tem)")
+	n := fs.Int("n", 10, "máximo de resultados")
+	fs.Parse(args)
+	query := strings.Join(fs.Args(), " ")
+	if query == "" {
+		return fmt.Errorf("uso: gograph search [opções] <frase>")
+	}
+	st, err := openIndex(*dir, *dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	finder := &search.Finder{Host: *host, Mode: *mode}
+	found, err := finder.Search(context.Background(), st, query, *n)
+	if err != nil {
+		return err
+	}
+	for _, f := range found {
+		fmt.Printf("%s (%s:%d)\n", f.Name, f.File, f.LineStart)
+		if f.Purpose != "" {
+			fmt.Printf("    %s\n", f.Purpose)
+		}
+	}
+	return nil
 }

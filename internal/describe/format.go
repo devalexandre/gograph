@@ -28,6 +28,10 @@ type Description struct {
 	Effects     []string `json:"effects"`
 	Errors      []string `json:"errors"`
 	Concurrency string   `json:"concurrency"`
+
+	// Lang é o idioma da descrição. Quem preenche é Run, não o modelo; vazio
+	// vale LangPT, o único idioma que existia antes do campo.
+	Lang string `json:"lang,omitempty"`
 }
 
 // Call cita uma chamada relevante e a intenção dela.
@@ -92,6 +96,7 @@ func Parse(raw string, allowed map[string]bool) (*Description, error) {
 		}
 	}
 	d.Errors = dropNegations(d.Errors)
+	d.Lang = ""
 	if d.Calls == nil {
 		d.Calls = []Call{}
 	}
@@ -149,7 +154,7 @@ func Repair(raw string, allowed map[string]bool) (*Description, error) {
 // negation reconhece itens de errors que só dizem que não há erro. O modelo
 // professor escreve isso com frequência e os modelos treinados herdaram; a
 // lista vazia já diz a mesma coisa.
-var negation = regexp.MustCompile(`(?i)^(não (devolve|retorna|há|gera|produz)|nenhum|sem) erro`)
+var negation = regexp.MustCompile(`(?i)^(não (devolve|retorna|há|gera|produz)|nenhum|sem) erro|^(no errors?\b|none\b|never returns? (an )?errors?|does not return (an )?errors?)`)
 
 func dropNegations(errs []string) []string {
 	kept := errs[:0]
