@@ -5,12 +5,12 @@ package mcp
 import (
 	"bufio"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/devalexandre/gograph/internal/store"
@@ -163,46 +163,60 @@ func handleRequest(st *store.Store, root string, req rpcRequest) rpcResponse {
 	}
 }
 
+const nameHelp = "Nome da função, completo ou só o final, por exemplo mux.(*Route).Match ou Route.Match"
+
 func toolsList() []toolDef {
 	strProp := func(desc string) map[string]any {
 		return map[string]any{"type": "string", "description": desc}
 	}
+	nameSchema := func() map[string]any {
+		return map[string]any{
+			"type":       "object",
+			"properties": map[string]any{"name": strProp(nameHelp)},
+			"required":   []string{"name"},
+		}
+	}
 	return []toolDef{
 		{
 			Name:        "search_functions",
-			Description: "Busca funções indexadas no grafo por nome, pacote ou arquivo.",
+			Description: "Procura funções do projeto pelo que elas fazem ou por parte do nome. Use quando ainda não souber o nome da função. Aceita uma frase inteira. Devolve as mais relevantes, com a descrição de cada uma.",
 			InputSchema: map[string]any{
 				"type":       "object",
-				"properties": map[string]any{"query": strProp("Termo de busca (nome, pacote ou arquivo)")},
+				"properties": map[string]any{"query": strProp("O que a função faz, ou parte do nome, pacote ou arquivo")},
 				"required":   []string{"query"},
 			},
 		},
 		{
+			Name:        "who_calls",
+			Description: "Quem chama a função X? Lista as funções que CHAMAM X diretamente (quem usa X, os chamadores, a direção de fora para dentro).",
+			InputSchema: nameSchema(),
+		},
+		{
+			Name:        "calls_made_by",
+			Description: "O que a função X chama? Lista as funções chamadas DENTRO do corpo de X (de que X depende, a direção de dentro para fora).",
+			InputSchema: nameSchema(),
+		},
+		{
+			Name:        "impact",
+			Description: "O que é afetado se a função X mudar? Lista quem chama X, quem chama esses chamadores e assim por diante, nível a nível, em uma chamada só.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"name":  strProp(nameHelp),
+					"depth": map[string]any{"type": "integer", "description": "Quantos níveis de chamadores subir, de 1 a 5 (padrão 2)"},
+				},
+				"required": []string{"name"},
+			},
+		},
+		{
 			Name:        "get_function",
-			Description: "Retorna assinatura, descrição e arquivo:linha de uma função.",
-			InputSchema: map[string]any{
-				"type":       "object",
-				"properties": map[string]any{"name": strProp("Nome completo ou parcial da função")},
-				"required":   []string{"name"},
-			},
+			Description: "Mostra assinatura, descrição e arquivo:linha de uma função, sem o código.",
+			InputSchema: nameSchema(),
 		},
 		{
-			Name:        "callers",
-			Description: "Lista quem chama a função informada no grafo de chamadas.",
-			InputSchema: map[string]any{
-				"type":       "object",
-				"properties": map[string]any{"name": strProp("Nome completo ou parcial da função")},
-				"required":   []string{"name"},
-			},
-		},
-		{
-			Name:        "callees",
-			Description: "Lista as funções chamadas pela função informada.",
-			InputSchema: map[string]any{
-				"type":       "object",
-				"properties": map[string]any{"name": strProp("Nome completo ou parcial da função")},
-				"required":   []string{"name"},
-			},
+			Name:        "get_code",
+			Description: "Mostra o código-fonte de uma função. Use só quando a descrição não bastar.",
+			InputSchema: nameSchema(),
 		},
 		{
 			Name:        "package_summary",
@@ -234,110 +248,26 @@ func callTool(st *store.Store, root, name string, args map[string]any) (string, 
 	db := st.DB()
 	switch name {
 	case "search_functions":
-		q := strArg("query")
-		if q == "" {
-			return "", fmt.Errorf("query obrigatória")
-		}
-		like := "%" + q + "%"
-		rows, err := db.Query(`
-			SELECT name, package, file, line_start, signature
-			FROM functions
-			WHERE external = 0 AND (name LIKE ? OR package LIKE ? OR file LIKE ?)
-			ORDER BY package, file, line_start
-			LIMIT 40`, like, like, like)
-		if err != nil {
-			return "", err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var fn, pkg, file, sig string
-			var ls int
-			if err := rows.Scan(&fn, &pkg, &file, &ls, &sig); err != nil {
-				return "", err
+		return toolSearch(db, strArg("query"))
+	case "who_calls", "callers": // callers e callees: nomes antigos, ainda aceitos
+		return toolWhoCalls(db, strArg("name"))
+	case "calls_made_by", "callees":
+		return toolCallsMadeBy(db, strArg("name"))
+	case "impact":
+		depth := 2
+		switch v := args["depth"].(type) {
+		case float64:
+			depth = int(v)
+		case string: // modelos pequenos às vezes mandam o número entre aspas
+			if n, err := strconv.Atoi(v); err == nil {
+				depth = n
 			}
-			out = append(out, fmt.Sprintf("- %s (%s:%d)\n  %s", fn, file, ls, sig))
 		}
-		if len(out) == 0 {
-			return "Nenhuma função encontrada para: " + q, nil
-		}
-		return strings.Join(out, "\n"), nil
-
+		return toolImpact(db, strArg("name"), depth)
 	case "get_function":
-		fnName := strArg("name")
-		id, fullName, sig, desc, file, ls, le, err := resolveFunc(db, fnName)
-		if err != nil {
-			return "", err
-		}
-		_ = id
-		if desc == "" {
-			desc = "(sem descrição)"
-		}
-		return fmt.Sprintf("Função: %s\nLocal: %s:%d-%d\nAssinatura: %s\nDescrição: %s", fullName, file, ls, le, sig, desc), nil
-
-	case "callers":
-		fnName := strArg("name")
-		id, fullName, _, _, _, _, _, err := resolveFunc(db, fnName)
-		if err != nil {
-			return "", err
-		}
-		rows, err := db.Query(`
-			SELECT f.name, f.file, f.line_start, e.kind
-			FROM edges e JOIN functions f ON f.id = e.caller_id
-			WHERE e.callee_id = ?
-			ORDER BY f.name`, id)
-		if err != nil {
-			return "", err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var n, f, k string
-			var ls int
-			if err := rows.Scan(&n, &f, &ls, &k); err != nil {
-				return "", err
-			}
-			out = append(out, fmt.Sprintf("- [%s] %s (%s:%d)", k, n, f, ls))
-		}
-		if len(out) == 0 {
-			return fmt.Sprintf("Nenhum chamador encontrado para %s.", fullName), nil
-		}
-		return fmt.Sprintf("Chamadores de %s:\n%s", fullName, strings.Join(out, "\n")), nil
-
-	case "callees":
-		fnName := strArg("name")
-		id, fullName, _, _, _, _, _, err := resolveFunc(db, fnName)
-		if err != nil {
-			return "", err
-		}
-		rows, err := db.Query(`
-			SELECT f.name, f.file, f.line_start, e.kind
-			FROM edges e JOIN functions f ON f.id = e.callee_id
-			WHERE e.caller_id = ?
-			ORDER BY f.external, f.name`, id)
-		if err != nil {
-			return "", err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var n, f, k string
-			var ls int
-			if err := rows.Scan(&n, &f, &ls, &k); err != nil {
-				return "", err
-			}
-			loc := f
-			if ls > 0 {
-				loc = fmt.Sprintf("%s:%d", f, ls)
-			} else if loc == "" {
-				loc = "externo"
-			}
-			out = append(out, fmt.Sprintf("- [%s] %s (%s)", k, n, loc))
-		}
-		if len(out) == 0 {
-			return fmt.Sprintf("%s não chama outras funções registradas.", fullName), nil
-		}
-		return fmt.Sprintf("Chamadas feitas por %s:\n%s", fullName, strings.Join(out, "\n")), nil
+		return toolGetFunction(db, root, strArg("name"), false)
+	case "get_code":
+		return toolGetFunction(db, root, strArg("name"), true)
 
 	case "package_summary":
 		p := strArg("path")
@@ -374,31 +304,6 @@ func callTool(st *store.Store, root, name string, args map[string]any) (string, 
 	default:
 		return "", fmt.Errorf("ferramenta desconhecida: %s", name)
 	}
-}
-
-func resolveFunc(db *sql.DB, name string) (id int64, fullName, sig, desc, file string, ls, le int, err error) {
-	if name == "" {
-		err = fmt.Errorf("name obrigatório")
-		return
-	}
-	err = db.QueryRow(`
-		SELECT id, name, signature, COALESCE(description, ''), file, line_start, line_end
-		FROM functions
-		WHERE name = ?
-		LIMIT 1`, name).Scan(&id, &fullName, &sig, &desc, &file, &ls, &le)
-	if err == nil {
-		return
-	}
-	err = db.QueryRow(`
-		SELECT id, name, signature, COALESCE(description, ''), file, line_start, line_end
-		FROM functions
-		WHERE name LIKE ?
-		ORDER BY external, length(name)
-		LIMIT 1`, "%"+name+"%").Scan(&id, &fullName, &sig, &desc, &file, &ls, &le)
-	if err != nil {
-		err = fmt.Errorf("função não encontrada: %s", name)
-	}
-	return
 }
 
 func readArchPackageSection(root, pkg string) string {
