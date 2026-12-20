@@ -15,15 +15,41 @@ import argparse, collections, hashlib, json, os, re, shutil, sqlite3, subprocess
 
 REPOS = ["gorilla__mux", "charmbracelet__bubbletea", "FiloSottile__mkcert",
          "docker__compose", "qax-os__excelize", "nektos__act"]
+# Usados só no veredito final (medicao/navegacao-final.json): também não podem
+# entrar no treino, nem servir para ajustar ferramentas ou prompts.
+REPOS_FINAL = ["uber-go__zap", "caddyserver__caddy", "valyala__fasthttp", "jesseduffield__lazydocker",
+               "micro-editor__micro", "pranshuparmar__witr", "nsqio__nsq"]
 MAX_PASSOS = 8        # rodadas de ferramenta antes de exigir a resposta
 MAX_SAIDA = 6000      # caracteres de cada saída de ferramenta
-SISTEMA = (
-    "Você responde perguntas sobre um projeto Go usando as ferramentas do gograph, que consultam o grafo de "
-    "chamadas do projeto. Consulte as ferramentas; não responda de memória. Quando tiver a resposta, pare de "
-    "chamar ferramentas e termine com uma linha 'RESPOSTA:' seguida dos nomes completos das funções, um por "
-    "linha, exatamente como as ferramentas mostram. Se não houver nenhuma, ou se a função perguntada não "
-    "existir no projeto, escreva 'RESPOSTA: nenhuma'."
-)
+SISTEMA = {
+    "pt": (
+        "Você responde perguntas sobre um projeto Go usando as ferramentas do gograph, que consultam o grafo de "
+        "chamadas do projeto. Consulte as ferramentas; não responda de memória. Quando tiver a resposta, pare de "
+        "chamar ferramentas e termine com uma linha 'RESPOSTA:' seguida dos nomes completos das funções, um por "
+        "linha, exatamente como as ferramentas mostram. Se não houver nenhuma, ou se a função perguntada não "
+        "existir no projeto, escreva 'RESPOSTA: nenhuma'."
+    ),
+    "en": (
+        "You answer questions about a Go project using the gograph tools, which query the project's call graph. "
+        "Use the tools; do not answer from memory. Once you have the answer, stop calling tools and finish with a "
+        "line 'ANSWER:' followed by the full function names, one per line, exactly as the tools show them. If there "
+        "are none, or if the function asked about does not exist in the project, write 'ANSWER: none'."
+    ),
+}
+TEXTOS = {
+    "pt": {
+        "chamadores": "Quais funções chamam diretamente {}?",
+        "chamadas": "Quais funções do próprio projeto são chamadas diretamente por {}? Ignore stdlib e dependências.",
+        "impacto": "Se eu mudar {}, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+        "localizar": "Qual função do projeto faz isto: \"{}\"",
+    },
+    "en": {
+        "chamadores": "Which functions directly call {}?",
+        "chamadas": "Which functions of the project itself are directly called by {}? Ignore the standard library and dependencies.",
+        "impacto": "If I change {}, which functions are affected within two levels (its callers and the callers of those)?",
+        "localizar": "Which project function does this: \"{}\"",
+    },
+}
 
 
 def curto(nome, pacote):
@@ -31,7 +57,8 @@ def curto(nome, pacote):
     return base + nome[len(pacote):] if nome.startswith(pacote) else nome
 
 
-def perguntas_do_repo(corpus, repo):
+def perguntas_do_repo(corpus, repo, lang="pt"):
+    textos = TEXTOS[lang]
     db = sqlite3.connect(f"file:{os.path.join(corpus, 'db', repo + '.db')}?mode=ro", uri=True)
     funcs = {i: dict(nome=n, pkg=p, file=f, desc=d, ext=e) for i, n, p, f, d, e in db.execute(
         "SELECT id, name, package, file, COALESCE(description,''), external FROM functions")}
@@ -61,21 +88,20 @@ def perguntas_do_repo(corpus, repo):
     qs = []
 
     def add(tipo, texto, gabarito):
-        qs.append(dict(id=f"{repo}-{tipo}-{len(qs)}", repo=repo, tipo=tipo, pergunta=texto, gabarito=gabarito))
+        qs.append(dict(id=f"{repo}-{tipo}-{len(qs)}", repo=repo, tipo=tipo, lang=lang, pergunta=texto, gabarito=gabarito))
 
     for i in escolher(lambda i: 1 <= len(entra[i]) <= 6, 2):
-        add("chamadores", f"Quais funções chamam diretamente {curto(funcs[i]['nome'], funcs[i]['pkg'])}?", nomes(entra[i]))
+        add("chamadores", textos["chamadores"].format(curto(funcs[i]["nome"], funcs[i]["pkg"])), nomes(entra[i]))
     for i in escolher(lambda i: 1 <= len([c for c in sai[i] if not funcs[c]["ext"]]) <= 6, 2):
-        add("chamadas", f"Quais funções do próprio projeto são chamadas diretamente por {curto(funcs[i]['nome'], funcs[i]['pkg'])}? "
-            "Ignore stdlib e dependências.", nomes(c for c in sai[i] if not funcs[c]["ext"]))
+        add("chamadas", textos["chamadas"].format(curto(funcs[i]["nome"], funcs[i]["pkg"])),
+            nomes(c for c in sai[i] if not funcs[c]["ext"]))
 
     def impacto(i):
         um = set(entra[i])
         return (um | {c for u in um for c in entra[u]}) - {i}
 
     for i in escolher(lambda i: entra[i] and len(impacto(i)) > len(entra[i]) and len(impacto(i)) <= 8, 2):
-        add("impacto", f"Se eu mudar {curto(funcs[i]['nome'], funcs[i]['pkg'])}, quais funções são afetadas em até dois "
-            "níveis (quem a chama e quem chama esses chamadores)?", nomes(impacto(i)))
+        add("impacto", textos["impacto"].format(curto(funcs[i]["nome"], funcs[i]["pkg"])), nomes(impacto(i)))
 
     def proposito(i):
         try:
@@ -84,24 +110,24 @@ def perguntas_do_repo(corpus, repo):
             return ""
 
     for i in escolher(lambda i: len(proposito(i)) > 40, 2):
-        add("localizar", f"Qual função do projeto faz isto: \"{proposito(i)}\"", nomes([i]))
+        add("localizar", textos["localizar"].format(proposito(i)), nomes([i]))
     falso = {"gorilla__mux": "mux.RevalidateTenantQuota", "docker__compose": "compose.RevalidateTenantQuota"}.get(repo)
     if falso:
-        add("inexistente", f"Quais funções chamam diretamente {falso}?", [])
+        add("inexistente", textos["chamadores"].format(falso), [])
     return qs
 
 
 class MCP:
     """Cliente mínimo do `gograph mcp` por stdio, sobre uma cópia do índice."""
 
-    def __init__(self, binario, corpus, repo):
+    def __init__(self, binario, corpus, repo, extras=()):
         self.tmp = tempfile.mkdtemp(prefix="gograph-nav-")
         db = os.path.join(self.tmp, "g.db")
         origem = sqlite3.connect(f"file:{os.path.join(corpus, 'db', repo + '.db')}?mode=ro", uri=True)
         destino = sqlite3.connect(db)
         origem.backup(destino)
         destino.close()
-        self.p = subprocess.Popen([binario, "mcp", "-watch=false", "-dir", self.tmp, "-db", db],
+        self.p = subprocess.Popen([binario, "mcp", "-watch=false", "-dir", self.tmp, "-db", db, *extras],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
         self.n = 0
         self.chamar_rpc("initialize", {})
@@ -154,14 +180,14 @@ def normalizar(nome):
 
 
 def extrair(texto):
-    """Nomes depois da última linha RESPOSTA:, ou None se o formato não veio."""
-    partes = re.split(r"RESPOSTA\**\s*:\**", texto, flags=re.I)
+    """Nomes depois da última linha RESPOSTA: ou ANSWER:, ou None se o formato não veio."""
+    partes = re.split(r"(?:RESPOSTA|ANSWER)\**\s*:\**", texto, flags=re.I)
     if len(partes) < 2:
         return None
     nomes = set()
     for pedaco in re.split(r"[\n]|,\s+", partes[-1]):
         n = normalizar(pedaco)
-        if n and n.lower() not in ("nenhuma", "nenhum") and "." in n and " " not in n:
+        if n and n.lower() not in ("nenhuma", "nenhum", "none") and "." in n and " " not in n:
             nomes.add(n)
     return nomes
 
@@ -181,7 +207,7 @@ def corrigir(texto, gabarito):
 
 def responder(mcp, tools, host, modelo, q):
     validas = {t["name"] for t in mcp.tools}
-    msgs = [{"role": "system", "content": SISTEMA}, {"role": "user", "content": q["pergunta"]}]
+    msgs = [{"role": "system", "content": SISTEMA[q.get("lang", "pt")]}, {"role": "user", "content": q["pergunta"]}]
     passos, invalidas, texto = [], 0, ""
     for rodada in range(MAX_PASSOS + 1):
         # Na última rodada as ferramentas somem: o modelo tem de responder.
@@ -225,11 +251,11 @@ def medir(a):
         qs = qs[:: max(1, len(qs) // a.limit)][: a.limit]
     out = a.out or f"bench/nav-{re.sub(r'[^\w.-]', '_', a.model)}.jsonl"
     feitos = {r["id"]: r for r in ler(out)} if os.path.exists(out) else {}
-    for repo in REPOS:
+    for repo in dict.fromkeys(q["repo"] for q in qs):
         faltam = [q for q in qs if q["repo"] == repo and q["id"] not in feitos]
         if not faltam:
             continue
-        mcp = MCP(a.bin, a.corpus, repo)
+        mcp = MCP(a.bin, a.corpus, repo, a.mcp_args.split())
         tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                     "parameters": t["inputSchema"]}} for t in mcp.tools]
         try:
@@ -287,6 +313,7 @@ def main():
     p.add_argument("--corpus", default="corpus"); p.add_argument("--perguntas", default="medicao/navegacao.json")
     p.add_argument("--model", required=True); p.add_argument("--host", default="http://localhost:11434")
     p.add_argument("--bin", default="./bin/gograph"); p.add_argument("--out"); p.add_argument("--limit", type=int, default=0)
+    p.add_argument("--mcp-args", default="", help="opções a mais do gograph mcp, como --mcp-args='-search texto'")
     p = sub.add_parser("recorrigir"); p.add_argument("arquivos", nargs="+")
     p = sub.add_parser("comparar"); p.add_argument("base"); p.add_argument("candidato")
     a = ap.parse_args()
