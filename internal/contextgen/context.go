@@ -92,7 +92,7 @@ func Run(opts Options) error {
 		if res, err := indexer.Index(indexer.Options{Dir: root}); err == nil {
 			if st, err := store.Open(opts.DBPath); err == nil {
 				meta := map[string]string{"module": res.Module, "root": root}
-				_, _ = st.ReplaceGraph(res.Functions, res.Edges, meta)
+				_, _ = st.ReplaceGraph(res.Functions, res.Edges, meta, res.SkippedPaths()...)
 				st.Close()
 			}
 		}
