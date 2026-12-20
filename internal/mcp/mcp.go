@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/devalexandre/gograph/internal/search"
 	"github.com/devalexandre/gograph/internal/store"
 )
 
@@ -43,11 +44,12 @@ type toolDef struct {
 
 // Serve executa o loop JSON-RPC 2.0 em stdio (stdin/stdout) usando st e root.
 func Serve(st *store.Store, root string, in io.Reader, out io.Writer) error {
-	return ServeContext(context.Background(), st, root, in, out)
+	return ServeContext(context.Background(), st, root, &search.Finder{}, in, out)
 }
 
 // ServeContext executa o loop JSON-RPC 2.0 e encerra imediatamente quando ctx é cancelado.
-func ServeContext(ctx context.Context, st *store.Store, root string, in io.Reader, out io.Writer) error {
+// finder resolve search_functions.
+func ServeContext(ctx context.Context, st *store.Store, root string, finder *search.Finder, in io.Reader, out io.Writer) error {
 	lines := make(chan string)
 	errCh := make(chan error, 1)
 	go func() {
@@ -93,7 +95,7 @@ func ServeContext(ctx context.Context, st *store.Store, root string, in io.Reade
 			if len(req.ID) == 0 || string(req.ID) == "null" {
 				continue
 			}
-			resp := handleRequest(st, root, req)
+			resp := handleRequest(ctx, st, root, finder, req)
 			if err := enc.Encode(resp); err != nil {
 				return err
 			}
@@ -101,7 +103,7 @@ func ServeContext(ctx context.Context, st *store.Store, root string, in io.Reade
 	}
 }
 
-func handleRequest(st *store.Store, root string, req rpcRequest) rpcResponse {
+func handleRequest(ctx context.Context, st *store.Store, root string, finder *search.Finder, req rpcRequest) rpcResponse {
 	switch req.Method {
 	case "initialize":
 		return rpcResponse{
@@ -136,13 +138,13 @@ func handleRequest(st *store.Store, root string, req rpcRequest) rpcResponse {
 		if err := json.Unmarshal(req.Params, &params); err != nil {
 			return rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32602, Message: err.Error()}}
 		}
-		text, err := callTool(st, root, params.Name, params.Arguments)
+		text, err := callTool(ctx, st, root, finder, params.Name, params.Arguments)
 		if err != nil {
 			return rpcResponse{
 				JSONRPC: "2.0",
 				ID:      req.ID,
 				Result: map[string]any{
-					"content": []map[string]any{{"type": "text", "text": "erro: " + err.Error()}},
+					"content": []map[string]any{{"type": "text", "text": "error: " + err.Error()}},
 					"isError": true,
 				},
 			}
@@ -163,7 +165,7 @@ func handleRequest(st *store.Store, root string, req rpcRequest) rpcResponse {
 	}
 }
 
-const nameHelp = "Nome da função, completo ou só o final, no formato pacote.Funcao ou pacote.(*Tipo).Metodo, como aparece na pergunta ou nas outras ferramentas"
+const nameHelp = "Function name, full or just the end of it, as package.Function or package.(*Type).Method, the way it appears in the question or in other tools"
 
 func toolsList() []toolDef {
 	strProp := func(desc string) map[string]any {
@@ -179,57 +181,57 @@ func toolsList() []toolDef {
 	return []toolDef{
 		{
 			Name:        "search_functions",
-			Description: "Procura funções do projeto pelo que elas fazem ou por parte do nome. Use quando ainda não souber o nome da função. Aceita uma frase inteira. Devolve as mais relevantes, com a descrição de cada uma.",
+			Description: "Finds project functions by what they do or by part of the name. Use it when you do not know the function name yet. Accepts a full sentence. Returns the most relevant ones, each with its description.",
 			InputSchema: map[string]any{
 				"type":       "object",
-				"properties": map[string]any{"query": strProp("O que a função faz, ou parte do nome, pacote ou arquivo")},
+				"properties": map[string]any{"query": strProp("What the function does, or part of its name, package or file")},
 				"required":   []string{"query"},
 			},
 		},
 		{
 			Name:        "who_calls",
-			Description: "Quem chama a função X? Lista as funções que CHAMAM X diretamente (quem usa X, os chamadores, a direção de fora para dentro).",
+			Description: "Who calls function X? Lists the functions that directly CALL X (who uses X, its callers, incoming direction).",
 			InputSchema: nameSchema(),
 		},
 		{
 			Name:        "calls_made_by",
-			Description: "O que a função X chama? Lista as funções chamadas DENTRO do corpo de X (de que X depende, a direção de dentro para fora).",
+			Description: "What does function X call? Lists the functions called INSIDE the body of X (what X depends on, outgoing direction).",
 			InputSchema: nameSchema(),
 		},
 		{
 			Name:        "impact",
-			Description: "O que é afetado se a função X mudar? Lista quem chama X, quem chama esses chamadores e assim por diante, nível a nível, em uma chamada só.",
+			Description: "What is affected if function X changes? Lists who calls X, who calls those callers and so on, level by level, in a single call.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"name":  strProp(nameHelp),
-					"depth": map[string]any{"type": "integer", "description": "Quantos níveis de chamadores subir, de 1 a 5 (padrão 2)"},
+					"depth": map[string]any{"type": "integer", "description": "How many levels of callers to climb, from 1 to 5 (default 2)"},
 				},
 				"required": []string{"name"},
 			},
 		},
 		{
 			Name:        "get_function",
-			Description: "Mostra assinatura, descrição e arquivo:linha de uma função, sem o código.",
+			Description: "Shows the signature, description and file:line of a function, without its code.",
 			InputSchema: nameSchema(),
 		},
 		{
 			Name:        "get_code",
-			Description: "Mostra o código-fonte de uma função. Use só quando a descrição não bastar.",
+			Description: "Shows the source code of a function. Use it only when the description is not enough.",
 			InputSchema: nameSchema(),
 		},
 		{
 			Name:        "package_summary",
-			Description: "Retorna o resumo do pacote a partir de .gograph/ARCHITECTURE.md e funções do grafo.",
+			Description: "Returns a package summary from .gograph/ARCHITECTURE.md and the functions in the graph.",
 			InputSchema: map[string]any{
 				"type":       "object",
-				"properties": map[string]any{"path": strProp("Caminho ou nome do pacote")},
+				"properties": map[string]any{"path": strProp("Package path or name")},
 				"required":   []string{"path"},
 			},
 		},
 		{
 			Name:        "project_summary",
-			Description: "Retorna o resumo do projeto a partir de AGENTS.md / cache de contexto.",
+			Description: "Returns the project summary from AGENTS.md.",
 			InputSchema: map[string]any{
 				"type":       "object",
 				"properties": map[string]any{},
@@ -238,7 +240,7 @@ func toolsList() []toolDef {
 	}
 }
 
-func callTool(st *store.Store, root, name string, args map[string]any) (string, error) {
+func callTool(ctx context.Context, st *store.Store, root string, finder *search.Finder, name string, args map[string]any) (string, error) {
 	strArg := func(k string) string {
 		if v, ok := args[k].(string); ok {
 			return strings.TrimSpace(v)
@@ -248,7 +250,7 @@ func callTool(st *store.Store, root, name string, args map[string]any) (string, 
 	db := st.DB()
 	switch name {
 	case "search_functions":
-		return toolSearch(db, strArg("query"))
+		return toolSearch(ctx, st, finder, strArg("query"))
 	case "who_calls", "callers": // callers e callees: nomes antigos, ainda aceitos
 		return toolWhoCalls(db, strArg("name"))
 	case "calls_made_by", "callees":
@@ -272,7 +274,7 @@ func callTool(st *store.Store, root, name string, args map[string]any) (string, 
 	case "package_summary":
 		p := strArg("path")
 		if p == "" {
-			return "", fmt.Errorf("path obrigatório")
+			return "", fmt.Errorf("path is required")
 		}
 		if sec := readArchPackageSection(root, p); sec != "" {
 			return sec, nil
@@ -289,7 +291,7 @@ func callTool(st *store.Store, root, name string, args map[string]any) (string, 
 			out = append(out, "- "+n+": "+s)
 		}
 		if len(out) == 0 {
-			return "Pacote não encontrado: " + p, nil
+			return "Package not found: " + p, nil
 		}
 		return strings.Join(out, "\n"), nil
 
@@ -299,10 +301,10 @@ func callTool(st *store.Store, root, name string, args map[string]any) (string, 
 		}
 		var mod string
 		_ = db.QueryRow(`SELECT value FROM meta WHERE key = 'module'`).Scan(&mod)
-		return fmt.Sprintf("Módulo: %s (AGENTS.md ainda não gerado; rode `gograph context`).", mod), nil
+		return fmt.Sprintf("Module: %s (AGENTS.md not generated yet; run `gograph context`).", mod), nil
 
 	default:
-		return "", fmt.Errorf("ferramenta desconhecida: %s", name)
+		return "", fmt.Errorf("unknown tool: %s", name)
 	}
 }
 
