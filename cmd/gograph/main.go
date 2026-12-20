@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -108,7 +109,7 @@ func runIndex(args []string) error {
 
 	writeStart := time.Now()
 	meta := map[string]string{"module": res.Module, "last_commit": gitHead(dir), "root": dir}
-	stats, err := st.ReplaceGraph(res.Functions, res.Edges, meta)
+	stats, err := st.ReplaceGraph(res.Functions, res.Edges, meta, res.SkippedPaths()...)
 	if err != nil {
 		return err
 	}
@@ -121,7 +122,7 @@ func runIndex(args []string) error {
 	fmt.Printf("módulo:    %s\n", res.Module)
 	fmt.Printf("funções:   %d (%d novas, %d alteradas, %d removidas)\n", stats.Functions, stats.Added, stats.Changed, stats.Removed)
 	if n := len(res.Skipped); n > 0 {
-		fmt.Printf("ignorados: %d pacotes que não compilam\n", n)
+		fmt.Printf("ignorados: %d pacotes que não compilam (%d funções mantidas do índice anterior)\n", n, stats.Kept)
 	}
 	fmt.Printf("externas:  %d\n", stats.External)
 	fmt.Printf("arestas:   %d\n", stats.Edges)
@@ -763,6 +764,7 @@ func runBench(args []string) error {
 	tail := fs.Bool("tail", false, "usa a outra ponta da amostra: funções que a medição normal não pega")
 	goimports := fs.Bool("goimports", true, "aplica goimports ao arquivo antes do go build")
 	vet := fs.Bool("vet", false, "roda go vet após o go build")
+	enrichFix := fs.Bool("enrich-fix", false, "enriquece o prompt de fix com fatos de go/types (fix2)")
 	workers := fs.Int("workers", 1, "workers em paralelo")
 	ctxMode := fs.String("ctx", implement.CtxReal, "modo de contexto: real, oracle-distract ou oracle")
 	budget := fs.Int("budget", implement.DefaultBudgetChars, "orçamento máximo de caracteres do contexto em ctx=real")
@@ -789,7 +791,7 @@ func runBench(args []string) error {
 
 	opts := implement.Options{
 		Root: dir, Host: *host, Model: *model, N: *n, MinLines: *minLines, MaxLines: *maxLines, Tests: *tests, Go: *gobin, Retries: *retries,
-		Dump: *dump, Tail: *tail, GoImports: *goimports, Vet: *vet, Workers: *workers,
+		Dump: *dump, Tail: *tail, GoImports: *goimports, Vet: *vet, EnrichFix: *enrichFix, Workers: *workers,
 		Progress: func(r implement.Result) {
 			status := "não compila"
 			switch {
@@ -910,7 +912,7 @@ func runWatch(args []string) error {
 		}
 		defer st.Close()
 		meta := map[string]string{"module": res.Module, "last_commit": gitHead(dir), "root": dir}
-		stats, err := st.ReplaceGraph(res.Functions, res.Edges, meta)
+		stats, err := st.ReplaceGraph(res.Functions, res.Edges, meta, res.SkippedPaths()...)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "[watch] erro ao gravar grafo: %v\n", err)
 			return
@@ -980,7 +982,7 @@ func mapsEqual(a, b map[string]int64) bool {
 func runServer(args []string) error {
 	fs := flag.NewFlagSet("server", flag.ExitOnError)
 	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
-	addr := fs.String("addr", ":8080", "endereço HTTP do servidor visual")
+	addr := fs.String("addr", "127.0.0.1:8080", "endereço HTTP do servidor visual; use :8080 para expor na rede (sem autenticação)")
 	fs.Parse(args)
 
 	dir := "."
@@ -1004,6 +1006,13 @@ func runServer(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("gograph server em http://localhost%s (banco: %s)\n", *addr, *dbPath)
-	return http.ListenAndServe(*addr, h)
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("gograph server em http://%s (banco: %s)\n", ln.Addr(), *dbPath)
+	if tcp, ok := ln.Addr().(*net.TCPAddr); ok && !tcp.IP.IsLoopback() {
+		fmt.Fprintln(os.Stderr, "aviso: o servidor não tem autenticação e expõe o código-fonte para a rede")
+	}
+	return http.Serve(ln, h)
 }

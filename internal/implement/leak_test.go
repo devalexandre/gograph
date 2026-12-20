@@ -35,11 +35,11 @@ func TestNoLeakInCtxReal(t *testing.T) {
 		t.Run(fmt.Sprintf("budget=%d", budget), func(t *testing.T) {
 			var tested int
 			for _, repo := range repos {
-				srcDir := filepath.Join(root, "src", repo)
 				dbPath := filepath.Join(root, "db", repo+".db")
 				if _, err := os.Stat(dbPath); err != nil {
 					t.Skip("corpus ausente:", dbPath)
 				}
+				srcDir := copyRepo(t, root, repo)
 				st, err := store.Open(dbPath)
 				if err != nil {
 					t.Fatal(err)
@@ -94,8 +94,11 @@ func TestNoLeakInCtxReal(t *testing.T) {
 					InvalidateModCtx()
 					stubTask, stubErr := BuildTaskWithMode(srcDir, st.DB(), stubFn, CtxReal, budget)
 
-					// Restaura imediatamente o arquivo original
-					_ = os.WriteFile(filePath, origBytes, 0o644)
+					// Restaura a cópia para a próxima função
+					if err := os.WriteFile(filePath, origBytes, 0o644); err != nil {
+						st.Close()
+						t.Fatal(err)
+					}
 					InvalidateModCtx()
 
 					if stubErr != nil {
@@ -118,4 +121,21 @@ func TestNoLeakInCtxReal(t *testing.T) {
 			t.Logf("SUCESSO (budget=%d): 30/30 funções do benchmark (5 por repositório) geraram prompts 100%% idênticos entre o código original e panic(\"TODO\") em ctx=real", budget)
 		})
 	}
+}
+
+// copyRepo copia um repositório do corpus para uma pasta temporária, porque o
+// teste altera arquivos e uma interrupção deixaria o corpus corrompido. A
+// cópia mantém o layout <corpus>/src/<repo> com modcache ao lado, que é como
+// defaultGoEnv reconhece o ambiente do corpus.
+func copyRepo(t *testing.T, root, repo string) string {
+	t.Helper()
+	tmp := t.TempDir()
+	dst := filepath.Join(tmp, "src", repo)
+	if err := os.CopyFS(dst, os.DirFS(filepath.Join(root, "src", repo))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "modcache"), filepath.Join(tmp, "modcache")); err != nil {
+		t.Fatal(err)
+	}
+	return dst
 }

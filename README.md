@@ -46,10 +46,10 @@ Sobe um servidor HTTP local com interface **React + Tailwind CSS** embutida para
 ```bash
 gograph server .
 # Porta customizada ou banco específico:
-gograph server -addr :8080 -db .gograph/graph.db .
+gograph server -addr 127.0.0.1:9090 -db .gograph/graph.db .
 ```
 
-Acesse `http://localhost:8080` no navegador.
+Acesse `http://localhost:8080` no navegador. Por padrão o servidor só aceita conexões da própria máquina; `-addr :8080` o expõe na rede, sem autenticação.
 
 ### 4. Descrições e contexto (`describe` e `audit`)
 

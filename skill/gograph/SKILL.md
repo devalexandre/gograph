@@ -22,7 +22,7 @@ Use o `gograph` como fonte principal para entender a arquitetura, dependências,
 
 3. **Fluxo recomendado de desenvolvimento**:
    1. Inicie `gograph watch .` (ou `gograph index .`) na raiz do módulo Go.
-   2. Opcionalmente, suba `gograph server -addr :8080 .` para inspeção visual do grafo de chamadas e do código de cada função.
+   2. Opcionalmente, suba `gograph server .` para inspeção visual do grafo de chamadas e do código de cada função.
    3. Use as informações do grafo (assinaturas, chamadores, chamados e tipos do pacote) para guiar cada alteração ou nova função.
    4. Após modificar o código, aguarde a atualização automática do `watch` (ou confirme com `go test ./...`) antes da próxima etapa.
 
@@ -36,5 +36,5 @@ gograph index .
 gograph watch .
 
 # Interface visual (React + Tailwind) para navegar no grafo e ver o código-fonte
-gograph server -addr :8080 .
+gograph server .
 ```

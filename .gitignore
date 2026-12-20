@@ -1,6 +1,6 @@
 bin/
 .gograph/
-corpus/
+/corpus/
 *.db
 *.db-shm
 *.db-wal

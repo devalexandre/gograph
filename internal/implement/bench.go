@@ -52,6 +52,7 @@ type Options struct {
 	AnswerTimings map[string]int64
 	GoImports     bool            // aplica goimports ao arquivo antes do go build
 	Vet           bool            // roda go vet após go build
+	EnrichFix     bool            // enriquece o prompt de fix com fatos de go/types (fix2)
 	Workers       int             // número de workers em paralelo (padrão 1)
 	SkipHashes    map[string]bool // hashes já concluídos (para retomada)
 	Go            string          // binário do Go; vazio = "go" do PATH
@@ -253,14 +254,17 @@ func Run(ctx context.Context, st *store.Store, opts Options) (*Report, error) {
 				if err == nil {
 					trigger, testOut, err = checkAttempt(ctx, opts, wdir, task, &r, testNames)
 				}
+				best := r
+				bestRank := attemptRank(best, trigger)
+				bestTrigger, bestTestOut, bestErr := trigger, testOut, err
 				passTry := 0
-				for try := 1; !r.InfraError && err != nil && (truncated || len(r.Errors) > 0 || testOut != "") && try <= opts.Retries; try++ {
+				for try := 1; !r.InfraError && bestErr != nil && (best.Truncated || len(best.Errors) > 0 || bestTestOut != "") && try <= opts.Retries; try++ {
 					firstErr := ""
-					if len(r.Errors) > 0 {
-						firstErr = r.Errors[0]
+					if len(best.Errors) > 0 {
+						firstErr = best.Errors[0]
 					}
-					curTrigger := trigger
-					if truncated {
+					curTrigger := bestTrigger
+					if best.Truncated {
 						curTrigger = "length"
 					}
 					r.FixAttempts = append(r.FixAttempts, FixAttempt{
@@ -271,14 +275,16 @@ func Run(ctx context.Context, st *store.Store, opts Options) (*Report, error) {
 					tStart := time.Now()
 					var answer string
 					var cerr error
-					if truncated {
+					if best.Truncated {
 						answer, truncated, _, cerr = chat(ctx, opts, SystemPrompt, task.Prompt)
 					} else {
 						prompt := ""
-						if trigger == "test" {
-							prompt = TestFixPrompt(task.Prompt, r.Code, testOut)
+						if bestTrigger == "test" {
+							prompt = TestFixPrompt(task.Prompt, best.Code, bestTestOut)
+						} else if opts.EnrichFix {
+							prompt = FixPromptEnriched(opts.Root, task, best.Code, best.Errors)
 						} else {
-							prompt = FixPrompt(task.Prompt, r.Code, r.Errors)
+							prompt = FixPrompt(task.Prompt, best.Code, best.Errors)
 						}
 						answer, truncated, _, cerr = chat(ctx, opts, FixSystemPrompt, prompt)
 					}
@@ -286,18 +292,39 @@ func Run(ctx context.Context, st *store.Store, opts Options) (*Report, error) {
 					if cerr != nil {
 						if errors.As(cerr, &infra) {
 							r.InfraError = true
-							err = cerr
+							bestErr = cerr
 						}
 						break
 					}
-					r.Truncated = truncated
-					r.Answer, r.Code, r.Errors, r.Built, r.Passed = answer, "", nil, false, false
-					trigger, testOut, err = checkAttempt(ctx, opts, wdir, task, &r, testNames)
-					if err == nil {
-						r.Fixed = true
+					cand := Result{
+						Name:      r.Name,
+						Hash:      r.Hash,
+						Prompt:    r.Prompt,
+						Covered:   r.Covered,
+						Original:  r.Original,
+						Answer:    answer,
+						Truncated: truncated,
+					}
+					candTrigger, candTestOut, candErr := checkAttempt(ctx, opts, wdir, task, &cand, testNames)
+					candRank := attemptRank(cand, candTrigger)
+					if candRank > bestRank || (candRank == bestRank && candErr == nil && bestErr != nil) {
+						best = cand
+						bestRank = candRank
+						bestTrigger, bestTestOut, bestErr = candTrigger, candTestOut, candErr
+					}
+					if bestErr == nil {
+						best.Fixed = true
 						passTry = try
 					}
 				}
+				r.Answer = best.Answer
+				r.Code = best.Code
+				r.Errors = best.Errors
+				r.Built = best.Built
+				r.Passed = best.Passed
+				r.Truncated = best.Truncated
+				r.Fixed = best.Fixed
+				err = bestErr
 				if opts.Retries > 0 && !r.InfraError {
 					if err == nil {
 						r.PassAttempt = strconv.Itoa(passTry)
@@ -310,7 +337,12 @@ func Run(ctx context.Context, st *store.Store, opts Options) (*Report, error) {
 					r.Error = err.Error()
 				}
 				if !r.Built && len(r.Errors) > 0 && !r.InfraError {
-					r.FixSystem, r.FixPrompt = FixSystemPrompt, FixPrompt(task.Prompt, r.Code, r.Errors)
+					r.FixSystem = FixSystemPrompt
+					if opts.EnrichFix {
+						r.FixPrompt = FixPromptEnriched(opts.Root, task, r.Code, r.Errors)
+					} else {
+						r.FixPrompt = FixPrompt(task.Prompt, r.Code, r.Errors)
+					}
 				}
 
 				mu.Lock()
@@ -543,6 +575,21 @@ func (pt *pkgTests) testsFor(file string, start, end int) []string {
 	return out
 }
 
+// attemptRank ordena a qualidade da tentativa: passa nos testes (3) > compila e
+// passa no vet (2) > compila (1) > não compila (0).
+func attemptRank(r Result, trigger string) int {
+	if r.Passed {
+		return 3
+	}
+	if r.Built && trigger != "vet" {
+		return 2
+	}
+	if r.Built {
+		return 1
+	}
+	return 0
+}
+
 // checkAttempt compila, roda vet (se habilitado) e testa o pacote com a função gerada.
 func checkAttempt(ctx context.Context, opts Options, work string, task *Task, r *Result, testNames []string) (string, string, error) {
 	code := ExtractCode(r.Answer)
@@ -554,6 +601,9 @@ func checkAttempt(ctx context.Context, opts Options, work string, task *Task, r 
 	b, trigger, err := compileWithTrigger(ctx, opts, work, task, code)
 	if err != nil {
 		r.Code, r.Errors = b.fn, b.errs
+		if trigger == "vet" {
+			r.Built = true
+		}
 		if len(r.Errors) == 0 {
 			r.Errors = []string{err.Error()}
 		}

@@ -62,6 +62,16 @@ type SkippedPackage struct {
 	Reason string
 }
 
+// SkippedPaths devolve os caminhos de import dos pacotes ignorados, para
+// store.ReplaceGraph preservar o que já estava gravado deles.
+func (r *Result) SkippedPaths() []string {
+	paths := make([]string, 0, len(r.Skipped))
+	for _, sk := range r.Skipped {
+		paths = append(paths, sk.Path)
+	}
+	return paths
+}
+
 // Index carrega o projeto e devolve o grafo de funções do módulo principal.
 func Index(opts Options) (*Result, error) {
 	dir, err := filepath.Abs(opts.Dir)
