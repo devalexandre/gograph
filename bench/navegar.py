@@ -11,7 +11,7 @@ o mesmo índice. O modelo só vê as ferramentas do `gograph mcp` de verdade.
 Os repositórios daqui são os de teste: nunca podem entrar no treino.
 """
 
-import argparse, collections, hashlib, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request
+import argparse, collections, functools, hashlib, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request
 
 REPOS = ["gorilla__mux", "charmbracelet__bubbletea", "FiloSottile__mkcert",
          "docker__compose", "qax-os__excelize", "nektos__act"]
@@ -160,10 +160,20 @@ class MCP:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 
+@functools.cache
+def pensa(host, modelo):
+    """Se o modelo tem modo de pensamento. Vem do Ollama, não do nome: um modelo
+    treinado a partir do qwen3.5 pode se chamar como quiser."""
+    req = urllib.request.Request(host + "/api/show", json.dumps({"model": modelo}).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return "thinking" in json.load(r).get("capabilities", [])
+
+
 def conversar(host, modelo, msgs, tools):
     corpo = {"model": modelo, "messages": msgs, "stream": False, "tools": tools,
              "options": {"temperature": 0, "seed": 42, "num_ctx": 12288, "num_predict": 1200}}
-    if modelo.startswith("qwen3"):
+    # Todos os modelos respondem sem pensar, como no treino.
+    if pensa(host, modelo):
         corpo["think"] = False
     req = urllib.request.Request(host + "/api/chat", json.dumps(corpo).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=900) as r:
