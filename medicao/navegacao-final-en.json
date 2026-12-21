@@ -1,0 +1,660 @@
+[
+ {
+  "id": "uber-go__zap-chamadores-0",
+  "repo": "uber-go__zap",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call zap.Int8s?",
+  "gabarito": [
+   "go.uber.org/zap.anyFieldC.Any"
+  ]
+ },
+ {
+  "id": "uber-go__zap-chamadores-1",
+  "repo": "uber-go__zap",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call zap.Uint?",
+  "gabarito": [
+   "go.uber.org/zap.Uintp",
+   "go.uber.org/zap.anyFieldC.Any"
+  ]
+ },
+ {
+  "id": "uber-go__zap-chamadas-2",
+  "repo": "uber-go__zap",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by zapcore.RFC3339TimeEncoder? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.encodeTimeLayout"
+  ]
+ },
+ {
+  "id": "uber-go__zap-chamadas-3",
+  "repo": "uber-go__zap",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by observer.(*ObservedLogs).FilterMessage? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "go.uber.org/zap/zaptest/observer.(*ObservedLogs).Filter",
+   "go.uber.org/zap/zaptest/observer.(*ObservedLogs).FilterMessage$1"
+  ]
+ },
+ {
+  "id": "uber-go__zap-impacto-4",
+  "repo": "uber-go__zap",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change zapcore.consoleEncoder.writeContext, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.(*ioCore).Write",
+   "go.uber.org/zap/zapcore.consoleEncoder.EncodeEntry"
+  ]
+ },
+ {
+  "id": "uber-go__zap-impacto-5",
+  "repo": "uber-go__zap",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change zap.Complex64, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "go.uber.org/zap.Any",
+   "go.uber.org/zap.Complex64p",
+   "go.uber.org/zap.anyFieldC.Any"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-chamadores-0",
+  "repo": "caddyserver__caddy",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call caddypki.(*CA).needsRenewal?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddypki.(*PKI).renewCertsForCA"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-chamadores-1",
+  "repo": "caddyserver__caddy",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call caddyhttp.parseIPZoneFromString?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp.MatchClientIP.MatchWithError",
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp.MatchRemoteIP.MatchWithError"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-chamadas-2",
+  "repo": "caddyserver__caddy",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by caddytest.(*Tester).AssertPostResponseBody? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/caddytest.(*Tester).AssertResponse",
+   "github.com/caddyserver/caddy/v2/caddytest.applyHeaders"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-chamadas-3",
+  "repo": "caddyserver__caddy",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by caddytest.AssertAdapt? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/caddytest.CompareAdapt"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-impacto-4",
+  "repo": "caddyserver__caddy",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change httpcaddyfile.parseSegmentAsConfig, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile.ParseSegmentAsSubroute",
+   "github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile.ServerType.extractNamedRoutes",
+   "github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile.parseHandle",
+   "github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile.parseHandleErrors",
+   "github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile.parseRoute",
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp/intercept.(*Intercept).FinalizeUnmarshalCaddyfile",
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp/reverseproxy.(*Handler).FinalizeUnmarshalCaddyfile",
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp/rewrite.parseCaddyfileHandlePath"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-impacto-5",
+  "repo": "caddyserver__caddy",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change caddyhttp.(*Server).isAllowedDotHeader, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp.(*Server).ServeHTTP",
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp.(*Server).serveHTTP"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-chamadores-0",
+  "repo": "valyala__fasthttp",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call fasthttp.(*Server).acquireHijackConn?",
+  "gabarito": [
+   "github.com/valyala/fasthttp.hijackConnHandler"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-chamadores-1",
+  "repo": "valyala__fasthttp",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call fasthttp.acquireStacklessGzipWriter?",
+  "gabarito": [
+   "github.com/valyala/fasthttp.(*fsHandler).compressFileNolock",
+   "github.com/valyala/fasthttp.(*fsHandler).newCompressedFSFileCache",
+   "github.com/valyala/fasthttp.WriteGzipLevel",
+   "github.com/valyala/fasthttp.compressGzipBodyStream",
+   "github.com/valyala/fasthttp.isFileCompressible"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-chamadas-2",
+  "repo": "valyala__fasthttp",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by fasthttp.normalizeHeaderKey? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/valyala/fasthttp.normalizeHeaderKeyValidated",
+   "github.com/valyala/fasthttp.removeNewLines",
+   "github.com/valyala/fasthttp.validHeaderFieldByte"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-chamadas-3",
+  "repo": "valyala__fasthttp",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by fasthttp.(*Args).PeekMultiBytes? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/valyala/fasthttp.(*Args).PeekMulti",
+   "github.com/valyala/fasthttp.b2s"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-impacto-4",
+  "repo": "valyala__fasthttp",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change tcplisten.newSocketCloexecOld, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/valyala/fasthttp/tcplisten.(*Config).NewListener",
+   "github.com/valyala/fasthttp/tcplisten.newSocketCloexec"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-impacto-5",
+  "repo": "valyala__fasthttp",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change fasthttp.acquireGzipReader, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/valyala/fasthttp.(*fsHandler).newCompressedFSFileCache",
+   "github.com/valyala/fasthttp.(*fsHandler).newFSFile",
+   "github.com/valyala/fasthttp.WriteGunzip",
+   "github.com/valyala/fasthttp.gunzipData",
+   "github.com/valyala/fasthttp.readFileHeader",
+   "github.com/valyala/fasthttp.writeGunzip"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-chamadores-0",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call commands.(*DockerCommand).RefreshNetworks?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).refreshStateNetworks"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-chamadores-1",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call gui.(*Gui).allListPanels?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).GetInitialKeybindings",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).currentListPanel",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).focusPointInView"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-chamadas-2",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by gui.(*Gui).goEvery? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).checkForContextChange",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).goEvery$1",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).reRenderMain",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).renderContainersAndServices",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).updateContainerDetails"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-chamadas-3",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by gui.(*Gui).isPopupPanel? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).popupViewNames"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-impacto-4",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change gui.(*Gui).getContainersPanel, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).Run",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).SetupFakeGui",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).setPanels"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-impacto-5",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change gui.(*Gui).renderCredits, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui/panels.(*SideListPanel).HandleSelect",
+   "github.com/jesseduffield/lazydocker/pkg/gui/panels.(*SideListPanel).renderContext"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-chamadores-0",
+  "repo": "micro-editor__micro",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call lua.importUtf8?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/lua.Import"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-chamadores-1",
+  "repo": "micro-editor__micro",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call clipboard.WriteMulti?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/action.(*BufPane).CutLine",
+   "github.com/micro-editor/micro/v2/internal/buffer.(*Cursor).CopySelection"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-chamadas-2",
+  "repo": "micro-editor__micro",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by action.(*BufPane).ToggleRuler? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/buffer.(*Buffer).SetOptionNative",
+   "github.com/micro-editor/micro/v2/internal/info.(*InfoBuf).Message"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-chamadas-3",
+  "repo": "micro-editor__micro",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by util.Unzip? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/util.Unzip$1"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-impacto-4",
+  "repo": "micro-editor__micro",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change config.FindPlugin, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/action.BufMapEvent",
+   "github.com/micro-editor/micro/v2/internal/action.LuaAction",
+   "github.com/micro-editor/micro/v2/internal/config.PluginAddRuntimeFile",
+   "github.com/micro-editor/micro/v2/internal/config.PluginAddRuntimeFilesFromDirectory",
+   "github.com/micro-editor/micro/v2/internal/display.SetStatusInfoFnLua"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-impacto-5",
+  "repo": "micro-editor__micro",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change config.InitPlugins, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/cmd/micro.main",
+   "github.com/micro-editor/micro/v2/internal/action.(*BufPane).ReloadCmd",
+   "github.com/micro-editor/micro/v2/internal/action.ReloadConfig",
+   "github.com/micro-editor/micro/v2/internal/action.reloadRuntime"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-chamadores-0",
+  "repo": "pranshuparmar__witr",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call tui.lipglossProfile?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/tui.Start"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-chamadores-1",
+  "repo": "pranshuparmar__witr",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call proc.getThermalState?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/proc.GetResourceContext"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-chamadas-2",
+  "repo": "pranshuparmar__witr",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by output.RenderContainerFallback? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/output.renderContainerView"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-chamadas-3",
+  "repo": "pranshuparmar__witr",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by output.ToTreeJSON? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/output.MarshalJSON",
+   "github.com/pranshuparmar/witr/internal/output.toShort"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-impacto-4",
+  "repo": "pranshuparmar__witr",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change proc.bootTime, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/app.processEnvTarget",
+   "github.com/pranshuparmar/witr/internal/app.processMatches",
+   "github.com/pranshuparmar/witr/internal/proc.ListProcesses",
+   "github.com/pranshuparmar/witr/internal/proc.ReadProcess",
+   "github.com/pranshuparmar/witr/internal/proc.resolveAncestry",
+   "github.com/pranshuparmar/witr/internal/tui.MainModel.refreshProcesses$1",
+   "github.com/pranshuparmar/witr/internal/tui.targetChanged"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-impacto-5",
+  "repo": "pranshuparmar__witr",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change proc.splitCmdline, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/proc.deriveDisplayCommand",
+   "github.com/pranshuparmar/witr/internal/proc.detectContainerFromCmdline",
+   "github.com/pranshuparmar/witr/internal/proc.extractExecutableName",
+   "github.com/pranshuparmar/witr/internal/proc.extractFlagValue"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-chamadores-0",
+  "repo": "nsqio__nsq",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call nsq_to_http.parseCustomHeaders?",
+  "gabarito": [
+   "github.com/nsqio/nsq/apps/nsq_to_http.main"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-chamadores-1",
+  "repo": "nsqio__nsq",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call nsqd.(*lookupPeer).Connect?",
+  "gabarito": [
+   "github.com/nsqio/nsq/nsqd.(*lookupPeer).Command"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-chamadas-2",
+  "repo": "nsqio__nsq",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by nsqadmin.(*httpServer).nodesHandler? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/nsqio/nsq/internal/clusterinfo.(*ClusterInfo).GetProducers",
+   "github.com/nsqio/nsq/internal/clusterinfo.ErrList.Error",
+   "github.com/nsqio/nsq/nsqadmin.(*NSQAdmin).getOpts",
+   "github.com/nsqio/nsq/nsqadmin.(*NSQAdmin).logf",
+   "github.com/nsqio/nsq/nsqadmin.maybeWarnMsg"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-chamadas-3",
+  "repo": "nsqio__nsq",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by nsq_to_file.(*TopicDiscoverer).updateTopics? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/nsqio/nsq/apps/nsq_to_file.(*TopicDiscoverer).isTopicAllowed",
+   "github.com/nsqio/nsq/apps/nsq_to_file.(*TopicDiscoverer).updateTopics$1",
+   "github.com/nsqio/nsq/apps/nsq_to_file.NewFileLogger",
+   "github.com/nsqio/nsq/apps/nsq_to_file.main$1"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-impacto-4",
+  "repo": "nsqio__nsq",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change quantile.(*Quantile).IsDataStale, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/nsqio/nsq/internal/quantile.(*Quantile).Insert",
+   "github.com/nsqio/nsq/internal/quantile.(*Quantile).QueryHandler",
+   "github.com/nsqio/nsq/internal/quantile.(*Quantile).Result",
+   "github.com/nsqio/nsq/nsqd.(*Channel).FinishMessage"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-impacto-5",
+  "repo": "nsqio__nsq",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change nsqd.(*Topic).PutMessages, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/nsqio/nsq/nsqd.(*httpServer).doMPUB",
+   "github.com/nsqio/nsq/nsqd.(*protocolV2).Exec",
+   "github.com/nsqio/nsq/nsqd.(*protocolV2).MPUB"
+  ]
+ },
+ {
+  "id": "uber-go__zap-parafrase-1",
+  "repo": "uber-go__zap",
+  "tipo": "parafrase",
+  "pergunta": "Where is the log message actually delivered to every destination and the object recycled?",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.(*CheckedEntry).Write"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "uber-go__zap-parafrase-3",
+  "repo": "uber-go__zap",
+  "tipo": "parafrase",
+  "pergunta": "Where is text treated so quotes and control characters do not break the structured output?",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.(*jsonEncoder).safeAddString"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "caddyserver__caddy-parafrase-10",
+  "repo": "caddyserver__caddy",
+  "tipo": "parafrase",
+  "pergunta": "How does the code know that a piece of the expression language is just fixed text?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp.isCELStringLiteral"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "caddyserver__caddy-parafrase-12",
+  "repo": "caddyserver__caddy",
+  "tipo": "parafrase",
+  "pergunta": "How do I get only the final part of a plugin identifier, after the last dot?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2.ModuleID.Name"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "caddyserver__caddy-parafrase-14",
+  "repo": "caddyserver__caddy",
+  "tipo": "parafrase",
+  "pergunta": "Where is it checked that the configured domain proof types are accepted?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddypki/acmeserver.ACMEChallenges.validate"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "valyala__fasthttp-parafrase-16",
+  "repo": "valyala__fasthttp",
+  "tipo": "parafrase",
+  "pergunta": "Which handler exposes the process's internal metrics, with a regex filter?",
+  "gabarito": [
+   "github.com/valyala/fasthttp/expvarhandler.ExpvarHandler"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "valyala__fasthttp-parafrase-18",
+  "repo": "valyala__fasthttp",
+  "tipo": "parafrase",
+  "pergunta": "Where does the program find out which operating system version it is running on?",
+  "gabarito": [
+   "github.com/valyala/fasthttp/tcplisten.kernelVersion"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "jesseduffield__lazydocker-parafrase-20",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "parafrase",
+  "pergunta": "Where do the actions that apply to all services at once show up?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).handleServicesBulkCommand"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "jesseduffield__lazydocker-parafrase-22",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "parafrase",
+  "pergunta": "How do I get into a container's terminal from the interface?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).handleContainersExecShell"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "jesseduffield__lazydocker-parafrase-24",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "parafrase",
+  "pergunta": "Where does the set of images shown on screen come from?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/commands.(*DockerCommand).RefreshImages"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "micro-editor__micro-parafrase-26",
+  "repo": "micro-editor__micro",
+  "tipo": "parafrase",
+  "pergunta": "Which action takes the cursor to the last line currently showing on screen?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/action.(*BufPane).CursorToViewBottom"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "micro-editor__micro-parafrase-28",
+  "repo": "micro-editor__micro",
+  "tipo": "parafrase",
+  "pergunta": "Where is the side indicator painted that shows how far into the file I am?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/display.(*BufWindow).displayScrollBar"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "pranshuparmar__witr-parafrase-30",
+  "repo": "pranshuparmar__witr",
+  "tipo": "parafrase",
+  "pergunta": "Where are clicks handled on the screen showing which processes use each port?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/tui.MainModel.handlePortAreaMouse"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "pranshuparmar__witr-parafrase-32",
+  "repo": "pranshuparmar__witr",
+  "tipo": "parafrase",
+  "pergunta": "How is a container's full ID extracted from arbitrary text?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/proc.findLongHexID"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "pranshuparmar__witr-parafrase-34",
+  "repo": "pranshuparmar__witr",
+  "tipo": "parafrase",
+  "pergunta": "What readjusts the layout when the window changes size?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/tui.MainModel.handleResize"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "nsqio__nsq-parafrase-36",
+  "repo": "nsqio__nsq",
+  "tipo": "parafrase",
+  "pergunta": "Where are the numbers from all cluster nodes added up?",
+  "gabarito": [
+   "github.com/nsqio/nsq/internal/clusterinfo.(*ClusterInfo).GetNSQDStats"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "nsqio__nsq-parafrase-38",
+  "repo": "nsqio__nsq",
+  "tipo": "parafrase",
+  "pergunta": "What is the main loop that writes received messages to disk and switches files?",
+  "gabarito": [
+   "github.com/nsqio/nsq/apps/nsq_to_file.(*FileLogger).router"
+  ],
+  "lang": "en"
+ }
+]

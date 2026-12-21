@@ -70,6 +70,14 @@ CREATE TABLE IF NOT EXISTS edges (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_edges_callee ON edges(callee_id);
 
+-- Vetores da busca semântica. text_hash identifica o modelo e o texto de
+-- origem: quando um dos dois muda, o vetor é refeito.
+CREATE TABLE IF NOT EXISTS embeddings (
+	function_id INTEGER PRIMARY KEY REFERENCES functions(id) ON DELETE CASCADE,
+	text_hash   TEXT NOT NULL,
+	vector      BLOB NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS meta (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL

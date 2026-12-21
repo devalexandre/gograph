@@ -67,7 +67,7 @@ func TestRunDescribesEverythingOnce(t *testing.T) {
 	if !(pos["p.c"] < pos["p.b"] && pos["p.b"] < pos["p.a"]) {
 		t.Errorf("ordem deveria ser c, b, a: %v", order)
 	}
-	if pending, _ := st.PendingDescriptions(); len(pending) != 0 {
+	if pending, _ := st.PendingDescriptions(""); len(pending) != 0 {
 		t.Errorf("sobraram %d pendentes", len(pending))
 	}
 }

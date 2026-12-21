@@ -1,0 +1,601 @@
+[
+ {
+  "id": "uber-go__zap-chamadores-0",
+  "repo": "uber-go__zap",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente zap.Int8s?",
+  "gabarito": [
+   "go.uber.org/zap.anyFieldC.Any"
+  ]
+ },
+ {
+  "id": "uber-go__zap-chamadores-1",
+  "repo": "uber-go__zap",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente zap.Uint?",
+  "gabarito": [
+   "go.uber.org/zap.Uintp",
+   "go.uber.org/zap.anyFieldC.Any"
+  ]
+ },
+ {
+  "id": "uber-go__zap-chamadas-2",
+  "repo": "uber-go__zap",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por zapcore.RFC3339TimeEncoder? Ignore stdlib e dependências.",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.encodeTimeLayout"
+  ]
+ },
+ {
+  "id": "uber-go__zap-chamadas-3",
+  "repo": "uber-go__zap",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por observer.(*ObservedLogs).FilterMessage? Ignore stdlib e dependências.",
+  "gabarito": [
+   "go.uber.org/zap/zaptest/observer.(*ObservedLogs).Filter",
+   "go.uber.org/zap/zaptest/observer.(*ObservedLogs).FilterMessage$1"
+  ]
+ },
+ {
+  "id": "uber-go__zap-impacto-4",
+  "repo": "uber-go__zap",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar zapcore.consoleEncoder.writeContext, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.(*ioCore).Write",
+   "go.uber.org/zap/zapcore.consoleEncoder.EncodeEntry"
+  ]
+ },
+ {
+  "id": "uber-go__zap-impacto-5",
+  "repo": "uber-go__zap",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar zap.Complex64, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "go.uber.org/zap.Any",
+   "go.uber.org/zap.Complex64p",
+   "go.uber.org/zap.anyFieldC.Any"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-chamadores-0",
+  "repo": "caddyserver__caddy",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente caddypki.(*CA).needsRenewal?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddypki.(*PKI).renewCertsForCA"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-chamadores-1",
+  "repo": "caddyserver__caddy",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente caddyhttp.parseIPZoneFromString?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp.MatchClientIP.MatchWithError",
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp.MatchRemoteIP.MatchWithError"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-chamadas-2",
+  "repo": "caddyserver__caddy",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por caddytest.(*Tester).AssertPostResponseBody? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/caddytest.(*Tester).AssertResponse",
+   "github.com/caddyserver/caddy/v2/caddytest.applyHeaders"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-chamadas-3",
+  "repo": "caddyserver__caddy",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por caddytest.AssertAdapt? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/caddytest.CompareAdapt"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-impacto-4",
+  "repo": "caddyserver__caddy",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar httpcaddyfile.parseSegmentAsConfig, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile.ParseSegmentAsSubroute",
+   "github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile.ServerType.extractNamedRoutes",
+   "github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile.parseHandle",
+   "github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile.parseHandleErrors",
+   "github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile.parseRoute",
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp/intercept.(*Intercept).FinalizeUnmarshalCaddyfile",
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp/reverseproxy.(*Handler).FinalizeUnmarshalCaddyfile",
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp/rewrite.parseCaddyfileHandlePath"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-impacto-5",
+  "repo": "caddyserver__caddy",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar caddyhttp.(*Server).isAllowedDotHeader, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp.(*Server).ServeHTTP",
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp.(*Server).serveHTTP"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-chamadores-0",
+  "repo": "valyala__fasthttp",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente fasthttp.(*Server).acquireHijackConn?",
+  "gabarito": [
+   "github.com/valyala/fasthttp.hijackConnHandler"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-chamadores-1",
+  "repo": "valyala__fasthttp",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente fasthttp.acquireStacklessGzipWriter?",
+  "gabarito": [
+   "github.com/valyala/fasthttp.(*fsHandler).compressFileNolock",
+   "github.com/valyala/fasthttp.(*fsHandler).newCompressedFSFileCache",
+   "github.com/valyala/fasthttp.WriteGzipLevel",
+   "github.com/valyala/fasthttp.compressGzipBodyStream",
+   "github.com/valyala/fasthttp.isFileCompressible"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-chamadas-2",
+  "repo": "valyala__fasthttp",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por fasthttp.normalizeHeaderKey? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/valyala/fasthttp.normalizeHeaderKeyValidated",
+   "github.com/valyala/fasthttp.removeNewLines",
+   "github.com/valyala/fasthttp.validHeaderFieldByte"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-chamadas-3",
+  "repo": "valyala__fasthttp",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por fasthttp.(*Args).PeekMultiBytes? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/valyala/fasthttp.(*Args).PeekMulti",
+   "github.com/valyala/fasthttp.b2s"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-impacto-4",
+  "repo": "valyala__fasthttp",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar tcplisten.newSocketCloexecOld, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/valyala/fasthttp/tcplisten.(*Config).NewListener",
+   "github.com/valyala/fasthttp/tcplisten.newSocketCloexec"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-impacto-5",
+  "repo": "valyala__fasthttp",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar fasthttp.acquireGzipReader, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/valyala/fasthttp.(*fsHandler).newCompressedFSFileCache",
+   "github.com/valyala/fasthttp.(*fsHandler).newFSFile",
+   "github.com/valyala/fasthttp.WriteGunzip",
+   "github.com/valyala/fasthttp.gunzipData",
+   "github.com/valyala/fasthttp.readFileHeader",
+   "github.com/valyala/fasthttp.writeGunzip"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-chamadores-0",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente commands.(*DockerCommand).RefreshNetworks?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).refreshStateNetworks"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-chamadores-1",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente gui.(*Gui).allListPanels?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).GetInitialKeybindings",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).currentListPanel",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).focusPointInView"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-chamadas-2",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por gui.(*Gui).goEvery? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).checkForContextChange",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).goEvery$1",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).reRenderMain",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).renderContainersAndServices",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).updateContainerDetails"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-chamadas-3",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por gui.(*Gui).isPopupPanel? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).popupViewNames"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-impacto-4",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar gui.(*Gui).getContainersPanel, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).Run",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).SetupFakeGui",
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).setPanels"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-impacto-5",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar gui.(*Gui).renderCredits, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui/panels.(*SideListPanel).HandleSelect",
+   "github.com/jesseduffield/lazydocker/pkg/gui/panels.(*SideListPanel).renderContext"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-chamadores-0",
+  "repo": "micro-editor__micro",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente lua.importUtf8?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/lua.Import"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-chamadores-1",
+  "repo": "micro-editor__micro",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente clipboard.WriteMulti?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/action.(*BufPane).CutLine",
+   "github.com/micro-editor/micro/v2/internal/buffer.(*Cursor).CopySelection"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-chamadas-2",
+  "repo": "micro-editor__micro",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por action.(*BufPane).ToggleRuler? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/buffer.(*Buffer).SetOptionNative",
+   "github.com/micro-editor/micro/v2/internal/info.(*InfoBuf).Message"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-chamadas-3",
+  "repo": "micro-editor__micro",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por util.Unzip? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/util.Unzip$1"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-impacto-4",
+  "repo": "micro-editor__micro",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar config.FindPlugin, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/action.BufMapEvent",
+   "github.com/micro-editor/micro/v2/internal/action.LuaAction",
+   "github.com/micro-editor/micro/v2/internal/config.PluginAddRuntimeFile",
+   "github.com/micro-editor/micro/v2/internal/config.PluginAddRuntimeFilesFromDirectory",
+   "github.com/micro-editor/micro/v2/internal/display.SetStatusInfoFnLua"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-impacto-5",
+  "repo": "micro-editor__micro",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar config.InitPlugins, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/cmd/micro.main",
+   "github.com/micro-editor/micro/v2/internal/action.(*BufPane).ReloadCmd",
+   "github.com/micro-editor/micro/v2/internal/action.ReloadConfig",
+   "github.com/micro-editor/micro/v2/internal/action.reloadRuntime"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-chamadores-0",
+  "repo": "pranshuparmar__witr",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente tui.lipglossProfile?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/tui.Start"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-chamadores-1",
+  "repo": "pranshuparmar__witr",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente proc.getThermalState?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/proc.GetResourceContext"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-chamadas-2",
+  "repo": "pranshuparmar__witr",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por output.RenderContainerFallback? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/output.renderContainerView"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-chamadas-3",
+  "repo": "pranshuparmar__witr",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por output.ToTreeJSON? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/output.MarshalJSON",
+   "github.com/pranshuparmar/witr/internal/output.toShort"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-impacto-4",
+  "repo": "pranshuparmar__witr",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar proc.bootTime, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/app.processEnvTarget",
+   "github.com/pranshuparmar/witr/internal/app.processMatches",
+   "github.com/pranshuparmar/witr/internal/proc.ListProcesses",
+   "github.com/pranshuparmar/witr/internal/proc.ReadProcess",
+   "github.com/pranshuparmar/witr/internal/proc.resolveAncestry",
+   "github.com/pranshuparmar/witr/internal/tui.MainModel.refreshProcesses$1",
+   "github.com/pranshuparmar/witr/internal/tui.targetChanged"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-impacto-5",
+  "repo": "pranshuparmar__witr",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar proc.splitCmdline, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/proc.deriveDisplayCommand",
+   "github.com/pranshuparmar/witr/internal/proc.detectContainerFromCmdline",
+   "github.com/pranshuparmar/witr/internal/proc.extractExecutableName",
+   "github.com/pranshuparmar/witr/internal/proc.extractFlagValue"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-chamadores-0",
+  "repo": "nsqio__nsq",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente nsq_to_http.parseCustomHeaders?",
+  "gabarito": [
+   "github.com/nsqio/nsq/apps/nsq_to_http.main"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-chamadores-1",
+  "repo": "nsqio__nsq",
+  "tipo": "chamadores",
+  "pergunta": "Quais funções chamam diretamente nsqd.(*lookupPeer).Connect?",
+  "gabarito": [
+   "github.com/nsqio/nsq/nsqd.(*lookupPeer).Command"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-chamadas-2",
+  "repo": "nsqio__nsq",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por nsqadmin.(*httpServer).nodesHandler? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/nsqio/nsq/internal/clusterinfo.(*ClusterInfo).GetProducers",
+   "github.com/nsqio/nsq/internal/clusterinfo.ErrList.Error",
+   "github.com/nsqio/nsq/nsqadmin.(*NSQAdmin).getOpts",
+   "github.com/nsqio/nsq/nsqadmin.(*NSQAdmin).logf",
+   "github.com/nsqio/nsq/nsqadmin.maybeWarnMsg"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-chamadas-3",
+  "repo": "nsqio__nsq",
+  "tipo": "chamadas",
+  "pergunta": "Quais funções do próprio projeto são chamadas diretamente por nsq_to_file.(*TopicDiscoverer).updateTopics? Ignore stdlib e dependências.",
+  "gabarito": [
+   "github.com/nsqio/nsq/apps/nsq_to_file.(*TopicDiscoverer).isTopicAllowed",
+   "github.com/nsqio/nsq/apps/nsq_to_file.(*TopicDiscoverer).updateTopics$1",
+   "github.com/nsqio/nsq/apps/nsq_to_file.NewFileLogger",
+   "github.com/nsqio/nsq/apps/nsq_to_file.main$1"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-impacto-4",
+  "repo": "nsqio__nsq",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar quantile.(*Quantile).IsDataStale, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/nsqio/nsq/internal/quantile.(*Quantile).Insert",
+   "github.com/nsqio/nsq/internal/quantile.(*Quantile).QueryHandler",
+   "github.com/nsqio/nsq/internal/quantile.(*Quantile).Result",
+   "github.com/nsqio/nsq/nsqd.(*Channel).FinishMessage"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-impacto-5",
+  "repo": "nsqio__nsq",
+  "tipo": "impacto",
+  "pergunta": "Se eu mudar nsqd.(*Topic).PutMessages, quais funções são afetadas em até dois níveis (quem a chama e quem chama esses chamadores)?",
+  "gabarito": [
+   "github.com/nsqio/nsq/nsqd.(*httpServer).doMPUB",
+   "github.com/nsqio/nsq/nsqd.(*protocolV2).Exec",
+   "github.com/nsqio/nsq/nsqd.(*protocolV2).MPUB"
+  ]
+ },
+ {
+  "id": "uber-go__zap-parafrase-1",
+  "repo": "uber-go__zap",
+  "tipo": "parafrase",
+  "pergunta": "Onde a mensagem de log é de fato entregue a todos os destinos e o objeto é reciclado?",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.(*CheckedEntry).Write"
+  ]
+ },
+ {
+  "id": "uber-go__zap-parafrase-3",
+  "repo": "uber-go__zap",
+  "tipo": "parafrase",
+  "pergunta": "Onde o texto é tratado para aspas e caracteres de controle não quebrarem a saída estruturada?",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.(*jsonEncoder).safeAddString"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-parafrase-10",
+  "repo": "caddyserver__caddy",
+  "tipo": "parafrase",
+  "pergunta": "Como o código sabe se um trecho da linguagem de expressões é só um texto fixo?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp.isCELStringLiteral"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-parafrase-12",
+  "repo": "caddyserver__caddy",
+  "tipo": "parafrase",
+  "pergunta": "Como pego só a parte final do identificador de um plugin, depois do último ponto?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2.ModuleID.Name"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-parafrase-14",
+  "repo": "caddyserver__caddy",
+  "tipo": "parafrase",
+  "pergunta": "Onde se verifica se os tipos de prova de domínio configurados são aceitos?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddypki/acmeserver.ACMEChallenges.validate"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-parafrase-16",
+  "repo": "valyala__fasthttp",
+  "tipo": "parafrase",
+  "pergunta": "Qual handler expõe as métricas internas do processo, com filtro por regex?",
+  "gabarito": [
+   "github.com/valyala/fasthttp/expvarhandler.ExpvarHandler"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-parafrase-18",
+  "repo": "valyala__fasthttp",
+  "tipo": "parafrase",
+  "pergunta": "Onde o programa descobre em que versão do sistema operacional está rodando?",
+  "gabarito": [
+   "github.com/valyala/fasthttp/tcplisten.kernelVersion"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-parafrase-20",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "parafrase",
+  "pergunta": "Onde aparecem as ações que valem para todos os serviços de uma vez?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).handleServicesBulkCommand"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-parafrase-22",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "parafrase",
+  "pergunta": "Como entro no terminal de um contêiner pela interface?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).handleContainersExecShell"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-parafrase-24",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "parafrase",
+  "pergunta": "Onde é obtida a relação de imagens que aparece na tela?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/commands.(*DockerCommand).RefreshImages"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-parafrase-26",
+  "repo": "micro-editor__micro",
+  "tipo": "parafrase",
+  "pergunta": "Qual ação leva o cursor para a última linha que está aparecendo na tela?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/action.(*BufPane).CursorToViewBottom"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-parafrase-28",
+  "repo": "micro-editor__micro",
+  "tipo": "parafrase",
+  "pergunta": "Onde é pintado o indicador lateral que mostra em que ponto do arquivo estou?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/display.(*BufWindow).displayScrollBar"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-parafrase-30",
+  "repo": "pranshuparmar__witr",
+  "tipo": "parafrase",
+  "pergunta": "Onde são tratados os cliques na tela que mostra quais processos usam cada porta?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/tui.MainModel.handlePortAreaMouse"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-parafrase-32",
+  "repo": "pranshuparmar__witr",
+  "tipo": "parafrase",
+  "pergunta": "Como o ID completo de um contêiner é extraído de um texto qualquer?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/proc.findLongHexID"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-parafrase-34",
+  "repo": "pranshuparmar__witr",
+  "tipo": "parafrase",
+  "pergunta": "Quem reajusta o layout quando a janela muda de tamanho?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/tui.MainModel.handleResize"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-parafrase-36",
+  "repo": "nsqio__nsq",
+  "tipo": "parafrase",
+  "pergunta": "Onde são somados os números de todos os nós do cluster?",
+  "gabarito": [
+   "github.com/nsqio/nsq/internal/clusterinfo.(*ClusterInfo).GetNSQDStats"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-parafrase-38",
+  "repo": "nsqio__nsq",
+  "tipo": "parafrase",
+  "pergunta": "Qual é o laço principal que grava as mensagens recebidas em disco e troca de arquivo?",
+  "gabarito": [
+   "github.com/nsqio/nsq/apps/nsq_to_file.(*FileLogger).router"
+  ]
+ }
+]

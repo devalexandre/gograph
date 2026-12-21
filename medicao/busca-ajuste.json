@@ -1,0 +1,164 @@
+[
+ {
+  "id": "uber-go__zap-parafrase-0",
+  "repo": "uber-go__zap",
+  "tipo": "parafrase",
+  "pergunta": "Como registro um valor verdadeiro/falso no log?",
+  "gabarito": [
+   "go.uber.org/zap.Bool"
+  ]
+ },
+ {
+  "id": "uber-go__zap-parafrase-2",
+  "repo": "uber-go__zap",
+  "tipo": "parafrase",
+  "pergunta": "O que garante que tudo que estava acumulado em memória chegue ao disco no logger?",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.(*BufferedWriteSyncer).Sync"
+  ]
+ },
+ {
+  "id": "uber-go__zap-parafrase-4",
+  "repo": "uber-go__zap",
+  "tipo": "parafrase",
+  "pergunta": "Depois de logar um erro fatal, quem decide se o programa encerra ou entra em pânico?",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.CheckWriteAction.OnWrite"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-parafrase-11",
+  "repo": "caddyserver__caddy",
+  "tipo": "parafrase",
+  "pergunta": "Qual rotina fica em segundo plano trocando os certificados da autoridade antes de vencerem?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddypki.(*PKI).maintenanceForCA"
+  ]
+ },
+ {
+  "id": "caddyserver__caddy-parafrase-13",
+  "repo": "caddyserver__caddy",
+  "tipo": "parafrase",
+  "pergunta": "Onde é preparada a conexão com os servidores de trás, checando se é HTTP/1, 2 ou 3?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp/reverseproxy.(*HTTPTransport).Provision"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-parafrase-15",
+  "repo": "valyala__fasthttp",
+  "tipo": "parafrase",
+  "pergunta": "Qual função arranja espaço para mais um par chave-valor sem alocar memória à toa?",
+  "gabarito": [
+   "github.com/valyala/fasthttp.allocArg"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-parafrase-17",
+  "repo": "valyala__fasthttp",
+  "tipo": "parafrase",
+  "pergunta": "No exemplo de cliente, onde um objeto é mandado para o servidor?",
+  "gabarito": [
+   "github.com/valyala/fasthttp/examples/client.sendPostRequest"
+  ]
+ },
+ {
+  "id": "valyala__fasthttp-parafrase-19",
+  "repo": "valyala__fasthttp",
+  "tipo": "parafrase",
+  "pergunta": "Como uma goroutine ganha exclusividade sobre o socket sem ficar presa para sempre?",
+  "gabarito": [
+   "github.com/valyala/fasthttp/websocket.(*Conn).acquire"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-parafrase-21",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "parafrase",
+  "pergunta": "O que acontece quando o usuário clica no painel grande da direita?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).handleMainClick"
+  ]
+ },
+ {
+  "id": "jesseduffield__lazydocker-parafrase-23",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "parafrase",
+  "pergunta": "Quem redesenha o painel de detalhes quando troco o item escolhido na lateral?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui/panels.(*SideListPanel).renderContext"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-parafrase-25",
+  "repo": "micro-editor__micro",
+  "tipo": "parafrase",
+  "pergunta": "Como localizo uma extensão já instalada pelo identificador dela?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/config.FindPlugin"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-parafrase-27",
+  "repo": "micro-editor__micro",
+  "tipo": "parafrase",
+  "pergunta": "Como pular para o próximo parágrafo no editor?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/action.(*BufPane).paragraphNext"
+  ]
+ },
+ {
+  "id": "micro-editor__micro-parafrase-29",
+  "repo": "micro-editor__micro",
+  "tipo": "parafrase",
+  "pergunta": "Qual função faz a faxina nas preferências antigas, perguntando antes de apagar?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/cmd/micro.CleanConfig"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-parafrase-31",
+  "repo": "pranshuparmar__witr",
+  "tipo": "parafrase",
+  "pergunta": "Como a letra digitada no menu vira uma operação como matar o processo?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/tui.actionMenuSelect"
+  ]
+ },
+ {
+  "id": "pranshuparmar__witr-parafrase-33",
+  "repo": "pranshuparmar__witr",
+  "tipo": "parafrase",
+  "pergunta": "O que é disparado assim que a interface de terminal abre?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/tui.MainModel.Init"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-parafrase-35",
+  "repo": "nsqio__nsq",
+  "tipo": "parafrase",
+  "pergunta": "Qual endpoint apaga um assunto inteiro do serviço de descoberta?",
+  "gabarito": [
+   "github.com/nsqio/nsq/nsqlookupd.(*httpServer).doDeleteTopic"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-parafrase-37",
+  "repo": "nsqio__nsq",
+  "tipo": "parafrase",
+  "pergunta": "O que acontece quando um consumidor se desconecta de um canal temporário?",
+  "gabarito": [
+   "github.com/nsqio/nsq/nsqd.(*Channel).RemoveClient"
+  ]
+ },
+ {
+  "id": "nsqio__nsq-parafrase-39",
+  "repo": "nsqio__nsq",
+  "tipo": "parafrase",
+  "pergunta": "Como o servidor de descoberta sabe que um nó ainda está ativo?",
+  "gabarito": [
+   "github.com/nsqio/nsq/nsqlookupd.(*LookupProtocolV1).PING"
+  ]
+ }
+]

@@ -1,0 +1,182 @@
+[
+ {
+  "id": "uber-go__zap-parafrase-0",
+  "repo": "uber-go__zap",
+  "tipo": "parafrase",
+  "pergunta": "How do I log a true/false value?",
+  "gabarito": [
+   "go.uber.org/zap.Bool"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "uber-go__zap-parafrase-2",
+  "repo": "uber-go__zap",
+  "tipo": "parafrase",
+  "pergunta": "What makes sure everything held in memory by the logger reaches the disk?",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.(*BufferedWriteSyncer).Sync"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "uber-go__zap-parafrase-4",
+  "repo": "uber-go__zap",
+  "tipo": "parafrase",
+  "pergunta": "After logging a fatal error, what decides whether the program exits or panics?",
+  "gabarito": [
+   "go.uber.org/zap/zapcore.CheckWriteAction.OnWrite"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "caddyserver__caddy-parafrase-11",
+  "repo": "caddyserver__caddy",
+  "tipo": "parafrase",
+  "pergunta": "Which background routine replaces the authority's certificates before they expire?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddypki.(*PKI).maintenanceForCA"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "caddyserver__caddy-parafrase-13",
+  "repo": "caddyserver__caddy",
+  "tipo": "parafrase",
+  "pergunta": "Where is the connection to the backend servers prepared, checking whether it is HTTP/1, 2 or 3?",
+  "gabarito": [
+   "github.com/caddyserver/caddy/v2/modules/caddyhttp/reverseproxy.(*HTTPTransport).Provision"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "valyala__fasthttp-parafrase-15",
+  "repo": "valyala__fasthttp",
+  "tipo": "parafrase",
+  "pergunta": "Which function makes room for one more key-value pair without allocating needlessly?",
+  "gabarito": [
+   "github.com/valyala/fasthttp.allocArg"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "valyala__fasthttp-parafrase-17",
+  "repo": "valyala__fasthttp",
+  "tipo": "parafrase",
+  "pergunta": "In the client example, where is an object sent to the server?",
+  "gabarito": [
+   "github.com/valyala/fasthttp/examples/client.sendPostRequest"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "valyala__fasthttp-parafrase-19",
+  "repo": "valyala__fasthttp",
+  "tipo": "parafrase",
+  "pergunta": "How does a goroutine get exclusive use of the socket without being stuck forever?",
+  "gabarito": [
+   "github.com/valyala/fasthttp/websocket.(*Conn).acquire"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "jesseduffield__lazydocker-parafrase-21",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "parafrase",
+  "pergunta": "What happens when the user clicks the big panel on the right?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui.(*Gui).handleMainClick"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "jesseduffield__lazydocker-parafrase-23",
+  "repo": "jesseduffield__lazydocker",
+  "tipo": "parafrase",
+  "pergunta": "What redraws the detail panel when I switch the chosen item on the side?",
+  "gabarito": [
+   "github.com/jesseduffield/lazydocker/pkg/gui/panels.(*SideListPanel).renderContext"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "micro-editor__micro-parafrase-25",
+  "repo": "micro-editor__micro",
+  "tipo": "parafrase",
+  "pergunta": "How do I locate an already installed extension by its identifier?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/config.FindPlugin"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "micro-editor__micro-parafrase-27",
+  "repo": "micro-editor__micro",
+  "tipo": "parafrase",
+  "pergunta": "How do I jump to the next paragraph in the editor?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/internal/action.(*BufPane).paragraphNext"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "micro-editor__micro-parafrase-29",
+  "repo": "micro-editor__micro",
+  "tipo": "parafrase",
+  "pergunta": "Which function tidies up old preferences, asking before deleting?",
+  "gabarito": [
+   "github.com/micro-editor/micro/v2/cmd/micro.CleanConfig"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "pranshuparmar__witr-parafrase-31",
+  "repo": "pranshuparmar__witr",
+  "tipo": "parafrase",
+  "pergunta": "How does a letter typed in the menu become an operation such as killing the process?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/tui.actionMenuSelect"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "pranshuparmar__witr-parafrase-33",
+  "repo": "pranshuparmar__witr",
+  "tipo": "parafrase",
+  "pergunta": "What gets fired as soon as the terminal interface opens?",
+  "gabarito": [
+   "github.com/pranshuparmar/witr/internal/tui.MainModel.Init"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "nsqio__nsq-parafrase-35",
+  "repo": "nsqio__nsq",
+  "tipo": "parafrase",
+  "pergunta": "Which endpoint deletes a whole subject from the discovery service?",
+  "gabarito": [
+   "github.com/nsqio/nsq/nsqlookupd.(*httpServer).doDeleteTopic"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "nsqio__nsq-parafrase-37",
+  "repo": "nsqio__nsq",
+  "tipo": "parafrase",
+  "pergunta": "What happens when a consumer disconnects from a temporary channel?",
+  "gabarito": [
+   "github.com/nsqio/nsq/nsqd.(*Channel).RemoveClient"
+  ],
+  "lang": "en"
+ },
+ {
+  "id": "nsqio__nsq-parafrase-39",
+  "repo": "nsqio__nsq",
+  "tipo": "parafrase",
+  "pergunta": "How does the discovery server know a node is still active?",
+  "gabarito": [
+   "github.com/nsqio/nsq/nsqlookupd.(*LookupProtocolV1).PING"
+  ],
+  "lang": "en"
+ }
+]

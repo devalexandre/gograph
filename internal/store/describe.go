@@ -44,13 +44,15 @@ func (s *Store) SetMeta(key, value string) error {
 }
 
 // PendingDescriptions lista as funções do módulo sem descrição ou com a
-// descrição obsoleta (gerada para outro hash).
-func (s *Store) PendingDescriptions() ([]FuncRow, error) {
+// descrição obsoleta (gerada para outro hash). Se lang não é vazio, entram
+// também as que estão em outro idioma; descrição sem idioma está em português.
+func (s *Store) PendingDescriptions(lang string) ([]FuncRow, error) {
 	rows, err := s.db.Query(`
 		SELECT id, name, package, file, line_start, line_end, signature, hash
 		FROM functions
-		WHERE external = 0 AND hash <> '' AND (description IS NULL OR desc_hash IS NOT hash)
-		ORDER BY name`)
+		WHERE external = 0 AND hash <> '' AND (description IS NULL OR desc_hash IS NOT hash
+			OR (? <> '' AND CASE WHEN json_valid(description) THEN COALESCE(json_extract(description, '$.lang'), 'pt') ELSE '' END <> ?))
+		ORDER BY name`, lang, lang)
 	if err != nil {
 		return nil, err
 	}

@@ -37,6 +37,9 @@ type Options struct {
 	// tentativa ao modelo professor.
 	Repair bool
 
+	Lang    string // idioma da descrição; vazio = LangPT
+	Refresh bool   // refaz também as descrições que estão em outro idioma
+
 	Dataset  io.Writer // se não for nil, recebe um JSONL com entrada e saída
 	Progress func(done, total int, name string, err error)
 }
@@ -70,7 +73,14 @@ func Run(ctx context.Context, st *store.Store, opts Options) (*Report, error) {
 	if opts.Workers < 1 {
 		opts.Workers = 1
 	}
-	pending, err := st.PendingDescriptions()
+	if opts.Lang == "" {
+		opts.Lang = LangPT
+	}
+	otherThan := ""
+	if opts.Refresh {
+		otherThan = opts.Lang
+	}
+	pending, err := st.PendingDescriptions(otherThan)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +214,7 @@ func describeOne(ctx context.Context, st *store.Store, opts Options, f store.Fun
 	if err != nil {
 		return nil, err
 	}
-	in, err := BuildInput(opts.Root, f, callees)
+	in, err := BuildInput(opts.Root, f, callees, opts.Lang)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +222,7 @@ func describeOne(ctx context.Context, st *store.Store, opts Options, f store.Fun
 	user := in.Text
 	var desc *Description
 	for attempt := 1; ; attempt++ {
-		raw, err := opts.Backend.Generate(ctx, SystemPrompt, user)
+		raw, err := opts.Backend.Generate(ctx, SystemPromptFor(opts.Lang), user)
 		if err != nil {
 			return nil, err
 		}
@@ -230,6 +240,9 @@ func describeOne(ctx context.Context, st *store.Store, opts Options, f store.Fun
 		user = in.Text + "\nUma resposta anterior foi rejeitada: " + err.Error() + ". Gere de novo respeitando o formato.\n"
 	}
 
+	if opts.Lang != LangPT {
+		desc.Lang = opts.Lang
+	}
 	out, err := json.Marshal(desc)
 	if err != nil {
 		return nil, err
@@ -240,7 +253,7 @@ func describeOne(ctx context.Context, st *store.Store, opts Options, f store.Fun
 	return &Record{
 		Source: opts.Source, License: opts.License,
 		Name: f.Name, Hash: f.Hash, Model: opts.Backend.Name(),
-		System: SystemPrompt, Input: in.Text, Output: out,
+		System: SystemPromptFor(opts.Lang), Input: in.Text, Output: out,
 	}, nil
 }
 

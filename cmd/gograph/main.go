@@ -2,12 +2,12 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -15,14 +15,20 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/devalexandre/gograph/internal/contextgen"
 	"github.com/devalexandre/gograph/internal/corpus"
 	"github.com/devalexandre/gograph/internal/describe"
 	"github.com/devalexandre/gograph/internal/implement"
 	"github.com/devalexandre/gograph/internal/indexer"
+	"github.com/devalexandre/gograph/internal/manifest"
+	"github.com/devalexandre/gograph/internal/mcp"
+	"github.com/devalexandre/gograph/internal/search"
 	"github.com/devalexandre/gograph/internal/server"
 	"github.com/devalexandre/gograph/internal/store"
+	"github.com/devalexandre/gograph/internal/watcher"
 )
 
 func main() {
@@ -38,8 +44,16 @@ func main() {
 		err = runWatch(os.Args[2:])
 	case "server":
 		err = runServer(os.Args[2:])
+	case "context":
+		err = runContext(os.Args[2:])
+	case "mcp":
+		err = runMCP(os.Args[2:])
 	case "describe":
 		err = runDescribe(os.Args[2:])
+	case "embed":
+		err = runEmbed(os.Args[2:])
+	case "search":
+		err = runSearch(os.Args[2:])
 	case "corpus":
 		err = runCorpus(os.Args[2:])
 	case "bench":
@@ -66,7 +80,11 @@ comandos:
   index [opções] [dir]      indexa o projeto Go em dir (padrão: .)
   watch [opções] [dir]      monitora mudanças no código e atualiza o grafo continuamente
   server [opções] [dir]     sobe a interface web (React + Tailwind) para visualizar o grafo
+  context [opções]          gera e mantém AGENTS.md e .gograph/ARCHITECTURE.md
+  mcp [opções]              inicia servidor MCP via stdio sobre o grafo
   describe [opções] [dir]   gera as descrições das funções pendentes
+  embed [opções] [dir]      gera os vetores da busca semântica (depois do describe)
+  search [opções] <frase>   procura funções pelo que elas fazem ou pelo nome
   bench [opções] [dir]      mede se um modelo escreve funções que compilam e passam nos testes
   corpus <etapa> [opções]   monta o dataset com repositórios open source
                             (etapas: search, add, fetch, index, describe, implement, status)
@@ -210,6 +228,8 @@ func runDescribe(args []string) error {
 	limit := fs.Int("limit", 0, "máximo de funções nesta rodada (0 = todas)")
 	match := fs.String("match", "", "só funções cujo nome contém este texto")
 	maxLines := fs.Int("max-lines", 400, "pula funções com mais linhas que isso (0 = sem limite)")
+	lang := fs.String("lang", describe.LangEN, "idioma das descrições: en ou pt")
+	refresh := fs.Bool("refresh", false, "refaz também as descrições que estão em outro idioma")
 	jsonl := fs.String("jsonl", "", "acrescenta entrada e saída de cada descrição neste arquivo JSONL (dataset)")
 	fs.Parse(args)
 
@@ -241,7 +261,8 @@ func runDescribe(args []string) error {
 
 	opts := describe.Options{
 		Root: dir, Backend: be, Workers: *workers, Limit: *limit, Match: *match, MaxLines: *maxLines,
-		Repair:   bf.backend == "ollama",
+		Repair: bf.backend == "ollama",
+		Lang:   *lang, Refresh: *refresh,
 		Progress: progressLine,
 	}
 	if *jsonl != "" {
@@ -369,7 +390,10 @@ func runCorpus(args []string) error {
 			fmt.Printf("%4d/%-4d %s\n", n, len(rows), r.Name)
 		}
 		fmt.Printf("%d funções auditadas, %d com tudo do projeto à vista; %d repositórios falharam; resultado em %s\n", total, clean, failed, path)
-		return nil
+		out.Close()
+		effCmd := fmt.Sprintf("gograph corpus audit -n %d -min-lines %d -max-lines %d -ctx %s -budget %d -go %q %s",
+			*sampleN, *minLines, *maxLines, *ctxMode, *budget, *gobin, c.Dir)
+		return writeJSONLManifest(path, effCmd, "audit")
 	case "implement":
 		// Dataset da tarefa de escrita: sai do próprio código, sem modelo professor.
 		path := filepath.Join(c.Dir, "implement.jsonl")
@@ -377,7 +401,6 @@ func runCorpus(args []string) error {
 		if err != nil {
 			return err
 		}
-		defer out.Close()
 		total := 0
 		for _, r := range c.Repos {
 			if r.Status != corpus.StatusIndexed && r.Status != corpus.StatusDescribed {
@@ -385,17 +408,22 @@ func runCorpus(args []string) error {
 			}
 			st, err := store.Open(c.DBPath(r))
 			if err != nil {
+				out.Close()
 				return err
 			}
 			n, err := implement.Export(st, c.SrcDir(r), r.Name, r.License, *sampleN, *minLines, *maxLines, out)
 			st.Close()
 			if err != nil {
+				out.Close()
 				return err
 			}
 			total += n
 		}
+		out.Close()
 		fmt.Printf("%d exemplos em %s\n", total, path)
-		return nil
+		effCmd := fmt.Sprintf("gograph corpus implement -n %d -min-lines %d -max-lines %d -ctx %s -budget %d -go %q %s",
+			*sampleN, *minLines, *maxLines, *ctxMode, *budget, *gobin, c.Dir)
+		return writeJSONLManifest(path, effCmd, "implement")
 	case "search":
 		n, err := c.Search(ctx, corpus.SearchOptions{Count: *count, MinStars: *minStars, MinSizeKB: 200, MaxSizeKB: *maxSizeMB * 1024})
 		fmt.Printf("%d repositórios acrescentados; %d no manifesto\n", n, len(c.Repos))
@@ -625,11 +653,65 @@ func runTeach(ctx context.Context, c *corpus.Corpus, bf *backendFlags, sample, m
 			break
 		}
 	}
+	out.Close()
 	fmt.Printf("\nmodelo:    %s\nfunções:   %d em %d repositórios (%d falharam)\n", be.Name(), total.Functions, repos, total.Failed)
 	fmt.Printf("exemplos:  %d de escrita por pedido, %d de alteração, %d de correção\n", total.Create, total.Edit, total.Fix)
 	fmt.Printf("tempo:     %s\narquivo:   %s\n", round(time.Since(start)), path)
 	printUsage(be, total.Functions)
+	effCmd := fmt.Sprintf("gograph corpus teach -n %d -min-lines %d -max-lines %d -ctx %s -budget %d -backend %s -model %q -workers %d %s",
+		sample, minLines, maxLines, implement.DefaultCtxMode, implement.DefaultBudgetChars, bf.backend, bf.model, bf.workers, c.Dir)
+	_ = writeJSONLManifest(path, effCmd, "teach")
 	return ctx.Err()
+}
+
+func writeJSONLManifest(path, cmdStr, defaultType string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	byType := map[string]int{}
+	byRepo := map[string]int{}
+	total := 0
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		total++
+		var row struct {
+			Source string `json:"source"`
+			System string `json:"system"`
+		}
+		if err := json.Unmarshal([]byte(line), &row); err == nil {
+			repo := row.Source
+			if repo == "" {
+				repo = "desconhecido"
+			}
+			byRepo[repo]++
+			typ := defaultType
+			switch {
+			case strings.Contains(row.System, "escreve funções Go"):
+				typ = "write"
+			case strings.Contains(row.System, "altera funções Go"):
+				typ = "edit"
+			case strings.Contains(row.System, "corrige funções Go"):
+				typ = "fix"
+			case strings.Contains(row.System, "descreve funções Go"):
+				typ = "describe"
+			}
+			byType[typ]++
+		}
+	}
+	return manifest.Write(path, manifest.Manifest{
+		Command:      cmdStr,
+		GitCommit:    gitHead("."),
+		Total:        total,
+		CountsByType: byType,
+		CountsByRepo: byRepo,
+	})
 }
 
 // runBench mede a escrita de funções: o modelo recebe assinatura e contexto,
@@ -884,7 +966,7 @@ func runWatch(args []string) error {
 	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
 	tests := fs.Bool("tests", false, "incluir arquivos _test.go")
 	chaOnly := fs.Bool("cha", false, "usar só CHA, sem VTA")
-	interval := fs.Duration("interval", time.Second, "intervalo de verificação de mudanças")
+	interval := fs.Duration("interval", 500*time.Millisecond, "debounce das mudanças")
 	fs.Parse(args)
 
 	dir := "."
@@ -899,90 +981,68 @@ func runWatch(args []string) error {
 		*dbPath = filepath.Join(dir, ".gograph", "graph.db")
 	}
 
-	reindex := func() {
-		res, err := indexer.Index(indexer.Options{Dir: dir, Tests: *tests, CHAOnly: *chaOnly})
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "[watch] erro ao indexar: %v\n", err)
-			return
-		}
-		st, err := store.Open(*dbPath)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "[watch] erro ao abrir banco: %v\n", err)
-			return
-		}
-		defer st.Close()
-		meta := map[string]string{"module": res.Module, "last_commit": gitHead(dir), "root": dir}
-		stats, err := st.ReplaceGraph(res.Functions, res.Edges, meta, res.SkippedPaths()...)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "[watch] erro ao gravar grafo: %v\n", err)
-			return
-		}
-		fmt.Printf("[watch %s] grafo atualizado: %d funções (+%d ~%d -%d), %d arestas\n",
-			time.Now().Format("15:04:05"), stats.Functions, stats.Added, stats.Changed, stats.Removed, stats.Edges)
-	}
-
-	fmt.Printf("monitorando %s -> %s (Ctrl+C para sair)\n", dir, *dbPath)
-	reindex()
-	prev := snapshotGoFiles(dir)
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel, stop := signalContext()
 	defer stop()
-	ticker := time.NewTicker(*interval)
-	defer ticker.Stop()
+	defer cancel()
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-			cur := snapshotGoFiles(dir)
-			if !mapsEqual(prev, cur) {
-				prev = cur
-				reindex()
-			}
-		}
-	}
-}
-
-func snapshotGoFiles(dir string) map[string]int64 {
-	snap := map[string]int64{}
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		name := d.Name()
-		if d.IsDir() {
-			if name == ".git" || name == ".gograph" || name == "vendor" || name == "node_modules" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if strings.HasSuffix(name, ".go") || name == "go.mod" {
-			if info, err := d.Info(); err == nil {
-				snap[p] = info.ModTime().UnixNano() ^ info.Size()
-			}
-		}
-		return nil
+	wsvc := watcher.New(watcher.Options{
+		Dir:      dir,
+		DBPath:   *dbPath,
+		Tests:    *tests,
+		CHAOnly:  *chaOnly,
+		Debounce: *interval,
+		OnReindex: func(ev watcher.Event) {
+			fmt.Printf("[watch %s] +%d ~%d -%d funções, +%d -%d arestas\n",
+				time.Now().Format("15:04:05"), len(ev.AddedFuncs), len(ev.ChangedFuncs), len(ev.RemovedIDs), len(ev.AddedEdges), len(ev.RemovedEdges))
+		},
 	})
-	return snap
+	fmt.Printf("monitorando %s -> %s (Ctrl+C para sair)\n", dir, *dbPath)
+	wsvc.Reindex(ctx)
+	if err := wsvc.Start(ctx); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	wsvc.Close()
+	fmt.Fprintln(os.Stderr, "encerrado")
+	return nil
 }
 
-func mapsEqual(a, b map[string]int64) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if bv, ok := b[k]; !ok || bv != v {
-			return false
+// signalContext retorna um contexto cancelado no 1o SIGINT/SIGTERM (imprimindo
+// "encerrando…") e força os.Exit(1) se um 2o sinal chegar durante o desligamento.
+func signalContext() (context.Context, context.CancelFunc, func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sigCh := make(chan os.Signal, 2)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-sigCh:
+			fmt.Fprintln(os.Stderr, "\nencerrando…")
+			cancel()
+		case <-done:
+			return
 		}
+		select {
+		case <-sigCh:
+			fmt.Fprintln(os.Stderr, "\nforçando saída")
+			os.Exit(1)
+		case <-done:
+			return
+		}
+	}()
+	stop := func() {
+		signal.Stop(sigCh)
+		close(done)
 	}
-	return true
+	return ctx, cancel, stop
 }
 
 func runServer(args []string) error {
 	fs := flag.NewFlagSet("server", flag.ExitOnError)
 	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
-	addr := fs.String("addr", "127.0.0.1:8080", "endereço HTTP do servidor visual; use :8080 para expor na rede (sem autenticação)")
+	addr := fs.String("addr", ":8080", "endereço HTTP do servidor visual")
+	model := fs.String("model", "", "modelo opcional no Ollama para atualizar descrições em segundo plano")
+	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama")
 	fs.Parse(args)
 
 	dir := "."
@@ -1002,7 +1062,22 @@ func runServer(args []string) error {
 	}
 	defer st.Close()
 
-	h, err := server.Handler(st, dir)
+	rootCtx, cancel, stop := signalContext()
+	defer stop()
+	defer cancel()
+
+	wsvc := watcher.New(watcher.Options{
+		Dir:        dir,
+		DBPath:     *dbPath,
+		Debounce:   500 * time.Millisecond,
+		Model:      *model,
+		OllamaHost: *host,
+	})
+	if err := wsvc.Start(rootCtx); err != nil {
+		fmt.Fprintf(os.Stderr, "aviso: observador fsnotify indisponível: %v\n", err)
+	}
+
+	h, err := server.Handler(st, dir, wsvc)
 	if err != nil {
 		return err
 	}
@@ -1010,9 +1085,219 @@ func runServer(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("gograph server em http://%s (banco: %s)\n", ln.Addr(), *dbPath)
 	if tcp, ok := ln.Addr().(*net.TCPAddr); ok && !tcp.IP.IsLoopback() {
 		fmt.Fprintln(os.Stderr, "aviso: o servidor não tem autenticação e expõe o código-fonte para a rede")
 	}
-	return http.Serve(ln, h)
+	srv := &http.Server{
+		Handler:     h,
+		BaseContext: func(_ net.Listener) context.Context { return rootCtx },
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		fmt.Printf("gograph server em http://%s (banco: %s)\n", ln.Addr(), *dbPath)
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err := <-errCh:
+		wsvc.Close()
+		return err
+	case <-rootCtx.Done():
+		// a) cancela BaseContext (SSE /events) + fecha broker de eventos
+		wsvc.Close()
+		// b) aguarda observador fsnotify e fila de descrições pararem
+		wsvc.Wait()
+		// c) shutdown HTTP com timeout de 5s; fallback para Close()
+		shutCtx, shutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer shutCancel()
+		if err := srv.Shutdown(shutCtx); err != nil {
+			_ = srv.Close()
+		}
+		fmt.Fprintln(os.Stderr, "encerrado")
+		return nil
+	}
+}
+
+func runContext(args []string) error {
+	fs := flag.NewFlagSet("context", flag.ExitOnError)
+	dir := fs.String("dir", ".", "diretório do projeto Go")
+	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
+	check := fs.Bool("check", false, "não escreve nada; sai com código 1 se AGENTS.md ou ARCHITECTURE.md estiverem desatualizados")
+	watch := fs.Bool("watch", false, "observa os arquivos .go e atualiza com debounce de 5s")
+	model := fs.String("model", "", "modelo opcional no Ollama para resumos bottom-up")
+	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama")
+	snippets := fs.Bool("snippets", false, "imprime exemplos de configuração MCP (.mcp.json, .gemini/settings.json, Codex) e pre-commit")
+	fs.Parse(args)
+
+	if *snippets {
+		fmt.Print(contextgen.IntegrationSnippets())
+		return nil
+	}
+	absDir, err := filepath.Abs(*dir)
+	if err != nil {
+		return err
+	}
+	opts := contextgen.Options{
+		Dir:        absDir,
+		DBPath:     *dbPath,
+		Check:      *check,
+		Model:      *model,
+		OllamaHost: *host,
+	}
+	if !*watch {
+		if err := contextgen.Run(opts); err != nil {
+			return err
+		}
+		if !*check {
+			fmt.Print(contextgen.IntegrationSnippets())
+		}
+		return nil
+	}
+
+	rootCtx, cancel, stop := signalContext()
+	defer stop()
+	defer cancel()
+
+	fmt.Printf("observando %s (debounce 5s, Ctrl+C para sair)...\n", absDir)
+	_ = contextgen.Run(opts)
+	wsvc := watcher.New(watcher.Options{
+		Dir:        absDir,
+		DBPath:     *dbPath,
+		Debounce:   5 * time.Second,
+		Model:      *model,
+		OllamaHost: *host,
+		OnReindex: func(_ watcher.Event) {
+			if err := contextgen.Run(opts); err != nil {
+				fmt.Fprintf(os.Stderr, "[context watch] erro: %v\n", err)
+			}
+		},
+	})
+	if err := wsvc.Start(rootCtx); err != nil {
+		return err
+	}
+	<-rootCtx.Done()
+	wsvc.Close()
+	fmt.Fprintln(os.Stderr, "encerrado")
+	return nil
+}
+
+func runMCP(args []string) error {
+	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
+	dir := fs.String("dir", ".", "diretório do projeto Go")
+	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
+	watch := fs.Bool("watch", true, "mantém o grafo atualizado via observador único durante o servidor MCP")
+	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama, usado pela busca semântica")
+	mode := fs.String("search", search.ModeAuto, "busca: auto, texto ou vetores (auto usa vetores quando o índice tem)")
+	fs.Parse(args)
+
+	absDir, err := filepath.Abs(*dir)
+	if err != nil {
+		return err
+	}
+	if *dbPath == "" {
+		*dbPath = filepath.Join(absDir, ".gograph", "graph.db")
+	}
+	st, err := store.Open(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	rootCtx, cancel, stop := signalContext()
+	defer stop()
+	defer cancel()
+
+	var wsvc *watcher.Service
+	if *watch {
+		wsvc = watcher.New(watcher.Options{
+			Dir:      absDir,
+			DBPath:   *dbPath,
+			Debounce: 500 * time.Millisecond,
+		})
+		_ = wsvc.Start(rootCtx)
+	}
+	err = mcp.ServeContext(rootCtx, st, absDir, &search.Finder{Host: *host, Mode: *mode}, os.Stdin, os.Stdout)
+	if wsvc != nil {
+		wsvc.Close()
+	}
+	if rootCtx.Err() != nil {
+		fmt.Fprintln(os.Stderr, "encerrado")
+	}
+	return err
+}
+
+// openIndex abre o índice de dir, que precisa já existir.
+func openIndex(dir, dbPath string) (*store.Store, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	if dbPath == "" {
+		dbPath = filepath.Join(dir, ".gograph", "graph.db")
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		return nil, fmt.Errorf("índice não encontrado em %s; rode gograph index primeiro", dbPath)
+	}
+	return store.Open(dbPath)
+}
+
+func runEmbed(args []string) error {
+	fs := flag.NewFlagSet("embed", flag.ExitOnError)
+	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
+	model := fs.String("model", search.DefaultModel, "modelo de embeddings no Ollama")
+	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama")
+	fs.Parse(args)
+	dir := "."
+	if fs.NArg() > 0 {
+		dir = fs.Arg(0)
+	}
+	st, err := openIndex(dir, *dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	start := time.Now()
+	done, total, err := search.Embed(ctx, st, &search.Ollama{Host: *host, Model: *model})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("vetores:   %d gerados, %d já estavam em dia\nmodelo:    %s\ntempo:     %s\n", done, total-done, *model, round(time.Since(start)))
+	return nil
+}
+
+func runSearch(args []string) error {
+	fs := flag.NewFlagSet("search", flag.ExitOnError)
+	dir := fs.String("dir", ".", "diretório do projeto Go")
+	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
+	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama")
+	mode := fs.String("search", search.ModeAuto, "busca: auto, texto ou vetores (auto usa vetores quando o índice tem)")
+	n := fs.Int("n", 10, "máximo de resultados")
+	fs.Parse(args)
+	query := strings.Join(fs.Args(), " ")
+	if query == "" {
+		return fmt.Errorf("uso: gograph search [opções] <frase>")
+	}
+	st, err := openIndex(*dir, *dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	finder := &search.Finder{Host: *host, Mode: *mode}
+	found, err := finder.Search(context.Background(), st, query, *n)
+	if err != nil {
+		return err
+	}
+	for _, f := range found {
+		fmt.Printf("%s (%s:%d)\n", f.Name, f.File, f.LineStart)
+		if f.Purpose != "" {
+			fmt.Printf("    %s\n", f.Purpose)
+		}
+	}
+	return nil
 }

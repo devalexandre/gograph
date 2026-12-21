@@ -1,0 +1,434 @@
+[
+ {
+  "id": "gorilla__mux-chamadores-0",
+  "repo": "gorilla__mux",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call mux.(*Route).HandlerFunc?",
+  "gabarito": [
+   "github.com/gorilla/mux.(*Router).HandleFunc"
+  ]
+ },
+ {
+  "id": "gorilla__mux-chamadores-1",
+  "repo": "gorilla__mux",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call mux.MiddlewareFunc.Middleware?",
+  "gabarito": [
+   "github.com/gorilla/mux.(*Route).GetHandlerWithMiddlewares",
+   "github.com/gorilla/mux.(*Router).Match"
+  ]
+ },
+ {
+  "id": "gorilla__mux-chamadas-2",
+  "repo": "gorilla__mux",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by mux.copyRouteConf? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/gorilla/mux.copyRouteRegexp"
+  ]
+ },
+ {
+  "id": "gorilla__mux-chamadas-3",
+  "repo": "gorilla__mux",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by mux.(*routeRegexp).matchQueryString? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/gorilla/mux.(*routeRegexp).getURLQuery"
+  ]
+ },
+ {
+  "id": "gorilla__mux-impacto-4",
+  "repo": "gorilla__mux",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change mux.(*Route).GetHandlerWithMiddlewares, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/gorilla/mux.(*Route).Match",
+   "github.com/gorilla/mux.(*Router).Match",
+   "github.com/gorilla/mux.getAllMethodsForRoute"
+  ]
+ },
+ {
+  "id": "gorilla__mux-impacto-5",
+  "repo": "gorilla__mux",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change mux.matchInArray, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/gorilla/mux.(*Route).Match",
+   "github.com/gorilla/mux.methodMatcher.Match",
+   "github.com/gorilla/mux.schemeMatcher.Match"
+  ]
+ },
+ {
+  "id": "gorilla__mux-inexistente-8",
+  "repo": "gorilla__mux",
+  "tipo": "inexistente",
+  "lang": "en",
+  "pergunta": "Which functions directly call mux.RevalidateTenantQuota?",
+  "gabarito": []
+ },
+ {
+  "id": "charmbracelet__bubbletea-chamadores-0",
+  "repo": "charmbracelet__bubbletea",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call v2.(*Program).releaseTerminal?",
+  "gabarito": [
+   "charm.land/bubbletea/v2.(*Program).ReleaseTerminal",
+   "charm.land/bubbletea/v2.(*Program).exec",
+   "charm.land/bubbletea/v2.(*Program).suspend"
+  ]
+ },
+ {
+  "id": "charmbracelet__bubbletea-chamadores-1",
+  "repo": "charmbracelet__bubbletea",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call v2.(*Program).executeQuery?",
+  "gabarito": [
+   "charm.land/bubbletea/v2.(*Program).Run",
+   "charm.land/bubbletea/v2.(*Program).eventLoop"
+  ]
+ },
+ {
+  "id": "charmbracelet__bubbletea-chamadas-2",
+  "repo": "charmbracelet__bubbletea",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by v2.ExecProcess? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "charm.land/bubbletea/v2.Exec",
+   "charm.land/bubbletea/v2.wrapExecCommand"
+  ]
+ },
+ {
+  "id": "charmbracelet__bubbletea-chamadas-3",
+  "repo": "charmbracelet__bubbletea",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by v2.WithInput? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "charm.land/bubbletea/v2.WithInput$1"
+  ]
+ },
+ {
+  "id": "charmbracelet__bubbletea-impacto-4",
+  "repo": "charmbracelet__bubbletea",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change v2.(*Program).execute, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "charm.land/bubbletea/v2.(*Program).Run",
+   "charm.land/bubbletea/v2.(*Program).eventLoop",
+   "charm.land/bubbletea/v2.(*Program).executeQuery"
+  ]
+ },
+ {
+  "id": "charmbracelet__bubbletea-impacto-5",
+  "repo": "charmbracelet__bubbletea",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change v2.(*Program).suspend, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "charm.land/bubbletea/v2.(*Program).Run",
+   "charm.land/bubbletea/v2.(*Program).eventLoop"
+  ]
+ },
+ {
+  "id": "FiloSottile__mkcert-chamadores-0",
+  "repo": "FiloSottile__mkcert",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call mkcert.(*mkcert).uninstallJava?",
+  "gabarito": [
+   "filippo.io/mkcert.(*mkcert).uninstall"
+  ]
+ },
+ {
+  "id": "FiloSottile__mkcert-chamadores-1",
+  "repo": "FiloSottile__mkcert",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call mkcert.(*mkcert).newCA?",
+  "gabarito": [
+   "filippo.io/mkcert.(*mkcert).loadCA"
+  ]
+ },
+ {
+  "id": "FiloSottile__mkcert-chamadas-2",
+  "repo": "FiloSottile__mkcert",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by mkcert.(*mkcert).uninstall? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "filippo.io/mkcert.(*mkcert).uninstallJava",
+   "filippo.io/mkcert.(*mkcert).uninstallNSS",
+   "filippo.io/mkcert.(*mkcert).uninstallPlatform",
+   "filippo.io/mkcert.storeEnabled"
+  ]
+ },
+ {
+  "id": "FiloSottile__mkcert-chamadas-3",
+  "repo": "FiloSottile__mkcert",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by mkcert.(*mkcert).systemTrustFilename? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "filippo.io/mkcert.(*mkcert).caUniqueName"
+  ]
+ },
+ {
+  "id": "FiloSottile__mkcert-impacto-4",
+  "repo": "FiloSottile__mkcert",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change mkcert.(*mkcert).fileNames, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "filippo.io/mkcert.(*mkcert).Run",
+   "filippo.io/mkcert.(*mkcert).makeCert",
+   "filippo.io/mkcert.(*mkcert).makeCertFromCSR"
+  ]
+ },
+ {
+  "id": "FiloSottile__mkcert-impacto-5",
+  "repo": "FiloSottile__mkcert",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change mkcert.(*mkcert).install, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "filippo.io/mkcert.(*mkcert).Run",
+   "filippo.io/mkcert.main"
+  ]
+ },
+ {
+  "id": "docker__compose-chamadores-0",
+  "repo": "docker__compose",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call compose.bindRequiresMountAPI?",
+  "gabarito": [
+   "github.com/docker/compose/v5/pkg/compose.bindStringForMount"
+  ]
+ },
+ {
+  "id": "docker__compose-chamadores-1",
+  "repo": "docker__compose",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call api.PortPublisher.HostPort?",
+  "gabarito": [
+   "github.com/docker/compose/v5/cmd/compose.runPort",
+   "github.com/docker/compose/v5/pkg/api.PortPublisher.String"
+  ]
+ },
+ {
+  "id": "docker__compose-chamadas-2",
+  "repo": "docker__compose",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by logstream.(*Service).AttachContainers? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/docker/compose/v5/internal/logstream.(*Service).AttachContainer",
+   "github.com/docker/compose/v5/internal/logstream.(*Service).AttachContainers$1",
+   "github.com/docker/compose/v5/internal/naming.ContainerNameWithoutProject",
+   "github.com/docker/compose/v5/pkg/compose.(*streamOverrideWrapper).Out",
+   "github.com/docker/compose/v5/pkg/compose.engineBackend.Containers",
+   "github.com/docker/compose/v5/pkg/compose.logStreamBackend.CLI"
+  ]
+ },
+ {
+  "id": "docker__compose-chamadas-3",
+  "repo": "docker__compose",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by compose.runImages? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/docker/compose/v5/cmd/compose.(*ProjectOptions).toProjectName",
+   "github.com/docker/compose/v5/cmd/compose.runImages$1",
+   "github.com/docker/compose/v5/cmd/formatter.Print",
+   "github.com/docker/compose/v5/cmd/formatter.ToJSON",
+   "github.com/docker/compose/v5/pkg/compose.(*composeService).Images",
+   "github.com/docker/compose/v5/pkg/compose.NewComposeService"
+  ]
+ },
+ {
+  "id": "docker__compose-impacto-4",
+  "repo": "docker__compose",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change compose.toBakeSSH, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/docker/compose/v5/pkg/compose.(*composeService).doBuildBake",
+   "github.com/docker/compose/v5/pkg/compose.(*composeService).prepareBakeBuild"
+  ]
+ },
+ {
+  "id": "docker__compose-impacto-5",
+  "repo": "docker__compose",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change formatter.OSC8Link, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/docker/compose/v5/cmd/compose.composeLogsHint",
+   "github.com/docker/compose/v5/cmd/compose.dockerLogsHint",
+   "github.com/docker/compose/v5/cmd/compose.hintLink"
+  ]
+ },
+ {
+  "id": "docker__compose-inexistente-8",
+  "repo": "docker__compose",
+  "tipo": "inexistente",
+  "lang": "en",
+  "pergunta": "Which functions directly call compose.RevalidateTenantQuota?",
+  "gabarito": []
+ },
+ {
+  "id": "qax-os__excelize-chamadores-0",
+  "repo": "qax-os__excelize",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call v2.(*formulaFuncs).CHIINV?",
+  "gabarito": [
+   "github.com/xuri/excelize/v2.(*formulaFuncs).CHISQdotINVdotRT"
+  ]
+ },
+ {
+  "id": "qax-os__excelize-chamadores-1",
+  "repo": "qax-os__excelize",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call v2.newShapeParagraph?",
+  "gabarito": [
+   "github.com/xuri/excelize/v2.(*File).buildShapeParagraphs"
+  ]
+ },
+ {
+  "id": "qax-os__excelize-chamadas-2",
+  "repo": "qax-os__excelize",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by v2.(*formulaFuncs).replace? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/xuri/excelize/v2.countUTF16String",
+   "github.com/xuri/excelize/v2.formulaArg.ToNumber",
+   "github.com/xuri/excelize/v2.formulaArg.Value",
+   "github.com/xuri/excelize/v2.newErrorFormulaArg",
+   "github.com/xuri/excelize/v2.newStringFormulaArg"
+  ]
+ },
+ {
+  "id": "qax-os__excelize-chamadas-3",
+  "repo": "qax-os__excelize",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by v2.(*Chart).parseTitle? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/xuri/excelize/v2.(*Chart).parseTitle$1",
+   "github.com/xuri/excelize/v2.newChartTitleError"
+  ]
+ },
+ {
+  "id": "qax-os__excelize-impacto-4",
+  "repo": "qax-os__excelize",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change v2.(*File).duplicateMergeCells, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/xuri/excelize/v2.(*File).DuplicateRowTo",
+   "github.com/xuri/excelize/v2.init$41"
+  ]
+ },
+ {
+  "id": "qax-os__excelize-impacto-5",
+  "repo": "qax-os__excelize",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change v2.(*formulaFuncs).coupons, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/xuri/excelize/v2.(*formulaFuncs).COUPDAYBS",
+   "github.com/xuri/excelize/v2.(*formulaFuncs).COUPDAYS",
+   "github.com/xuri/excelize/v2.(*formulaFuncs).COUPDAYSNC",
+   "github.com/xuri/excelize/v2.(*formulaFuncs).COUPNCD",
+   "github.com/xuri/excelize/v2.(*formulaFuncs).COUPPCD",
+   "github.com/xuri/excelize/v2.(*formulaFuncs).ODDFPRICE"
+  ]
+ },
+ {
+  "id": "nektos__act-chamadores-0",
+  "repo": "nektos__act",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call common.NewConditionalExecutor?",
+  "gabarito": [
+   "github.com/nektos/act/pkg/runner.cloneIfRequired"
+  ]
+ },
+ {
+  "id": "nektos__act-chamadores-1",
+  "repo": "nektos__act",
+  "tipo": "chamadores",
+  "lang": "en",
+  "pergunta": "Which functions directly call runner.isContinueOnError?",
+  "gabarito": [
+   "github.com/nektos/act/pkg/runner.runStepExecutor$1"
+  ]
+ },
+ {
+  "id": "nektos__act-chamadas-2",
+  "repo": "nektos__act",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by common.Executor.ThenError? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/nektos/act/pkg/common.Executor.ThenError$1"
+  ]
+ },
+ {
+  "id": "nektos__act-chamadas-3",
+  "repo": "nektos__act",
+  "tipo": "chamadas",
+  "lang": "en",
+  "pergunta": "Which functions of the project itself are directly called by cmd.bugReport? Ignore the standard library and dependencies.",
+  "gabarito": [
+   "github.com/nektos/act/cmd.bugReport$1",
+   "github.com/nektos/act/cmd.configLocations",
+   "github.com/nektos/act/cmd.readArgsFile",
+   "github.com/nektos/act/pkg/container.GetHostInfo"
+  ]
+ },
+ {
+  "id": "nektos__act-impacto-4",
+  "repo": "nektos__act",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change cmd.(*Input).resolve, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/nektos/act/cmd.(*Input).Envfile",
+   "github.com/nektos/act/cmd.(*Input).EventPath",
+   "github.com/nektos/act/cmd.(*Input).Inputfile",
+   "github.com/nektos/act/cmd.(*Input).Secretfile",
+   "github.com/nektos/act/cmd.(*Input).Varfile",
+   "github.com/nektos/act/cmd.(*Input).Workdir",
+   "github.com/nektos/act/cmd.(*Input).WorkflowsPath",
+   "github.com/nektos/act/cmd.newRunCommand$1"
+  ]
+ },
+ {
+  "id": "nektos__act-impacto-5",
+  "repo": "nektos__act",
+  "tipo": "impacto",
+  "lang": "en",
+  "pergunta": "If I change git.FindGitRevision, which functions are affected within two levels (its callers and the callers of those)?",
+  "gabarito": [
+   "github.com/nektos/act/pkg/common/git.FindGitRef",
+   "github.com/nektos/act/pkg/model.(*GithubContext).SetRef",
+   "github.com/nektos/act/pkg/model.(*GithubContext).SetSha",
+   "github.com/nektos/act/pkg/runner.(*RunContext).getGithubContext"
+  ]
+ }
+]

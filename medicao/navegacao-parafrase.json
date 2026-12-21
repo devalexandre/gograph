@@ -1,0 +1,110 @@
+[
+ {
+  "id": "gorilla__mux-parafrase-6",
+  "repo": "gorilla__mux",
+  "tipo": "parafrase",
+  "pergunta": "Preciso listar os modelos de query string que uma rota aceita, para gerar a documentação. Qual função me dá isso?",
+  "gabarito": [
+   "github.com/gorilla/mux.(*Route).GetQueriesTemplates"
+  ]
+ },
+ {
+  "id": "gorilla__mux-parafrase-7",
+  "repo": "gorilla__mux",
+  "tipo": "parafrase",
+  "pergunta": "Onde consigo a regex final com que uma rota compara o path da requisição?",
+  "gabarito": [
+   "github.com/gorilla/mux.(*Route).GetPathRegexp"
+  ]
+ },
+ {
+  "id": "charmbracelet__bubbletea-parafrase-6",
+  "repo": "charmbracelet__bubbletea",
+  "tipo": "parafrase",
+  "pergunta": "Qual função monta um programa novo, já com os valores padrão e as opções que o usuário passou?",
+  "gabarito": [
+   "charm.land/bubbletea/v2.NewProgram"
+  ]
+ },
+ {
+  "id": "charmbracelet__bubbletea-parafrase-7",
+  "repo": "charmbracelet__bubbletea",
+  "tipo": "parafrase",
+  "pergunta": "Qual opção permite passar meu próprio context para poder cancelar o programa de fora?",
+  "gabarito": [
+   "charm.land/bubbletea/v2.WithContext"
+  ]
+ },
+ {
+  "id": "FiloSottile__mkcert-parafrase-6",
+  "repo": "FiloSottile__mkcert",
+  "tipo": "parafrase",
+  "pergunta": "Onde é sorteado o serial dos certificados?",
+  "gabarito": [
+   "filippo.io/mkcert.randomSerialNumber"
+  ]
+ },
+ {
+  "id": "FiloSottile__mkcert-parafrase-7",
+  "repo": "FiloSottile__mkcert",
+  "tipo": "parafrase",
+  "pergunta": "Qual função emite o certificado para os domínios pedidos e salva os arquivos?",
+  "gabarito": [
+   "filippo.io/mkcert.(*mkcert).makeCert"
+  ]
+ },
+ {
+  "id": "docker__compose-parafrase-6",
+  "repo": "docker__compose",
+  "tipo": "parafrase",
+  "pergunta": "Onde o projeto é carregado quando o usuário executa um comando avulso num serviço só (docker compose run)?",
+  "gabarito": [
+   "github.com/docker/compose/v5/cmd/compose.runProject"
+  ]
+ },
+ {
+  "id": "docker__compose-parafrase-7",
+  "repo": "docker__compose",
+  "tipo": "parafrase",
+  "pergunta": "Qual função percorre os serviços de trás para frente, começando por aqueles de que ninguém depende?",
+  "gabarito": [
+   "github.com/docker/compose/v5/internal/depgraph.InReverseDependencyOrder"
+  ]
+ },
+ {
+  "id": "qax-os__excelize-parafrase-6",
+  "repo": "qax-os__excelize",
+  "tipo": "parafrase",
+  "pergunta": "Onde uma hora escrita só com minutos e segundos é transformada em números?",
+  "gabarito": [
+   "github.com/xuri/excelize/v2.strToTimePatternHandler3"
+  ]
+ },
+ {
+  "id": "qax-os__excelize-parafrase-7",
+  "repo": "qax-os__excelize",
+  "tipo": "parafrase",
+  "pergunta": "Qual função confere os parâmetros comuns às fórmulas da distribuição F inversa?",
+  "gabarito": [
+   "github.com/xuri/excelize/v2.(*formulaFuncs).prepareFinvArgs"
+  ]
+ },
+ {
+  "id": "nektos__act-parafrase-6",
+  "repo": "nektos__act",
+  "tipo": "parafrase",
+  "pergunta": "Como saber se uma action roda em contêiner Docker?",
+  "gabarito": [
+   "github.com/nektos/act/pkg/model.ActionRunsUsing.IsDocker"
+  ]
+ },
+ {
+  "id": "nektos__act-parafrase-7",
+  "repo": "nektos__act",
+  "tipo": "parafrase",
+  "pergunta": "Qual função carrega o schema das actions que vem embutido no binário?",
+  "gabarito": [
+   "github.com/nektos/act/pkg/schema.GetActionSchema"
+  ]
+ }
+]
