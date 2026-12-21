@@ -1,0 +1,65 @@
+---
+title: Install
+description: Build the gograph binary with go install or from a clone of the repository.
+---
+
+```bash
+go install github.com/devalexandre/gograph/cmd/gograph@latest
+```
+
+The binary goes to `$(go env GOBIN)`, or `$(go env GOPATH)/bin` when `GOBIN` is empty. Put that directory on the `PATH`.
+
+## From a clone
+
+```bash
+git clone https://github.com/devalexandre/gograph.git
+cd gograph
+go build -o bin/gograph ./cmd/gograph
+```
+
+## Requirements
+
+| Requirement | Needed for | Notes |
+|-------------|------------|-------|
+| Go 1.26.2 or newer | Building gograph and indexing | The `go` directive in `go.mod` is `1.26.2`. gograph loads packages through the `go` command on the `PATH`. |
+| cgo and a C compiler | Building gograph | The SQLite driver is `github.com/mattn/go-sqlite3`, which needs `CGO_ENABLED=1` (the default when a C compiler is installed). |
+| `git` | `index` | Optional. Used to store the current commit in `meta.last_commit`. Outside a repository the value is empty. |
+| `sqlite3` CLI | Querying the graph from a shell | Optional. Any SQLite client works. |
+| [Ollama](https://ollama.com) | `describe` (default backend), `embed`, semantic `search`, `bench`, and `-model` on `server` and `context` | Optional. Default address `http://localhost:11434`. `mcp` and `search` fall back to text search without it. |
+| `ANTHROPIC_API_KEY` | `describe -backend anthropic` and `corpus` steps that call a model | Optional. See [Configuration](/configuration#environment-variables). |
+| `gh` CLI, signed in | `corpus search` and `corpus add` | Optional. Used to call the GitHub API. |
+| Internet access in the browser | `server` | The viewer page loads React, ReactDOM, Babel and Tailwind CSS from `unpkg.com` and `cdn.tailwindcss.com`. |
+
+## Check the install
+
+```bash
+gograph -h
+```
+
+```text
+uso: gograph <comando> [opções]
+
+comandos:
+  index [opções] [dir]      indexa o projeto Go em dir (padrão: .)
+  watch [opções] [dir]      monitora mudanças no código e atualiza o grafo continuamente
+  server [opções] [dir]     sobe a interface web (React + Tailwind) para visualizar o grafo
+  context [opções]          gera e mantém AGENTS.md e .gograph/ARCHITECTURE.md
+  mcp [opções]              inicia servidor MCP via stdio sobre o grafo
+  describe [opções] [dir]   gera as descrições das funções pendentes
+  embed [opções] [dir]      gera os vetores da busca semântica (depois do describe)
+  search [opções] <frase>   procura funções pelo que elas fazem ou pelo nome
+  bench [opções] [dir]      mede se um modelo escreve funções que compilam e passam nos testes
+  corpus <etapa> [opções]   monta o dataset com repositórios open source
+                            (etapas: search, add, fetch, index, describe, implement, status)
+
+rode "gograph <comando> -h" para ver as opções.
+```
+
+`gograph <command> -h` prints the flags of one command. The usage text leaves out the `audit` command and some `corpus` steps. Both exist. See [audit](/commands/audit-and-bench#audit) and [corpus](/commands/corpus).
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Index a module and run the first queries | [Quick start](/quickstart) |
+| Keep the graph in sync while you edit | [index and watch](/commands/indexing) |

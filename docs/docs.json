@@ -1,0 +1,117 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "gograph",
+  "colors": {
+    "primary": "#00ADD8",
+    "light": "#00ADD8",
+    "dark": "#00ADD8"
+  },
+  "favicon": "/favicon.svg",
+  "contextual": {
+    "options": [
+      "copy",
+      "mcp",
+      "cursor",
+      "chatgpt",
+      "claude"
+    ]
+  },
+  "logo": {
+    "light": "/logo/gograph-light.svg",
+    "dark": "/logo/gograph-dark.svg",
+    "href": "https://devalexandre.github.io/gograph"
+  },
+  "background": {
+    "color": {
+      "light": "#FFFFFF",
+      "dark": "#111113"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Agno Go",
+        "href": "https://devalexandre.github.io/agno-golang-docs/"
+      }
+    ],
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/devalexandre/gograph"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/devalexandre/gograph"
+    }
+  },
+  "fonts": {
+    "heading": {
+      "family": "Inter",
+      "weight": 750,
+      "display": "swap"
+    },
+    "body": {
+      "family": "Inter",
+      "weight": 400,
+      "display": "swap"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Home",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "index"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Docs",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "install",
+              "quickstart",
+              "web-viewer"
+            ]
+          },
+          {
+            "group": "Commands",
+            "pages": [
+              "commands/indexing",
+              "commands/server",
+              "commands/describe",
+              "commands/search",
+              "commands/context",
+              "commands/audit-and-bench",
+              "commands/corpus"
+            ]
+          },
+          {
+            "group": "Agents",
+            "pages": [
+              "using-with-agents",
+              "mcp",
+              "deep-agent-go",
+              "skill"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "database-schema",
+              "configuration"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

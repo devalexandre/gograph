@@ -1,0 +1,62 @@
+# Builds the docs in docs/ as a static site with `mint export` and publishes
+# it to GitHub Pages, at https://<owner>.github.io/<repository>/.
+name: Publish docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# A tested version of the Mintlify CLI: a new release can come out broken.
+env:
+  MINT_VERSION: 4.3.203
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Check the docs
+        run: npx --yes mint@${MINT_VERSION} broken-links || true
+
+      - name: Export the static site
+        run: |
+          npx --yes mint@${MINT_VERSION} export \
+            --base-path "/${{ github.event.repository.name }}" \
+            --output site.zip
+          mkdir _site
+          unzip -q site.zip -d _site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

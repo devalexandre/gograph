@@ -1,0 +1,111 @@
+---
+title: context
+description: Generate and keep AGENTS.md and .gograph/ARCHITECTURE.md from the call graph with gograph context, once, in CI with -check, or continuously with -watch.
+---
+
+```bash
+gograph context
+```
+
+```text
+atualizado: /home/me/shop/AGENTS.md
+atualizado: /home/me/shop/.gograph/ARCHITECTURE.md
+criado: /home/me/shop/CLAUDE.md
+criado: /home/me/shop/.gemini/settings.json
+=== Exemplos de configuração (cole no projeto, sem alterar globais) ===
+...
+```
+
+`context` re-indexes the module, then writes two Markdown files that agents read at the start of a session:
+
+| File | Content |
+|------|---------|
+| `AGENTS.md` | A generated block between `<!-- gograph:begin ... -->` and `<!-- gograph:end -->`: project summary, module and Go version, build, test and vet commands, `main` packages, a one-line map of each package, and a pointer to the MCP tools. Below it, empty sections for conventions, pitfalls and manual instructions. |
+| `.gograph/ARCHITECTURE.md` | One `##` section per package: summary, main types, internal imports, importers, and the exported functions with the most callers, each with its signature, caller count and description. |
+
+The [MCP server](/mcp) returns these files from `project_summary` and `package_summary`.
+
+```text .gograph/ARCHITECTURE.md (excerpt)
+## `store` (`example.com/shop/store`)
+
+Pacote `store` composto por 1 arquivos (store.go: Define 3 funções em `store.go`.).
+
+- **Tipos principais:** `Store`
+- **Importado por:** `order`
+```
+
+The generated text is in Portuguese. Function descriptions inside it are in the language of [describe](/commands/describe).
+
+## Flags
+
+```bash
+gograph context [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-dir` | string | `.` | Module root. |
+| `-db` | string | `<dir>/.gograph/graph.db` | Database. |
+| `-check` | bool | `false` | Write nothing. Exit with code 1 when `AGENTS.md` or `.gograph/ARCHITECTURE.md` differ from what the current database produces. |
+| `-watch` | bool | `false` | Regenerate after file changes, with a 5 second debounce. |
+| `-model` | string | none | Ollama model for file, package and project summaries, built bottom-up. Without it, or when Ollama does not answer, summaries are deterministic. |
+| `-ollama-host` | string | `http://localhost:11434` | Ollama address. |
+| `-snippets` | bool | `false` | Print only the client configuration examples and the pre-commit hook, then exit. |
+
+## What a run writes
+
+| Path | When |
+|------|------|
+| `.gograph/graph.db` | Always, except with `-check`: the module is re-indexed first. |
+| `AGENTS.md` | When the generated block changes. Text outside the markers is kept as it is. |
+| `.gograph/ARCHITECTURE.md` | When its content changes. |
+| `.gograph/context_cache.json` | Always. Caches summaries by content hash. |
+| `CLAUDE.md` | Only when it does not exist. Contains `@AGENTS.md`, so clients that read that file import `AGENTS.md`. When it exists without that line, a suggestion is printed. |
+| `.gemini/settings.json` | Only when it does not exist. Sets `context.fileName` to `["AGENTS.md", "GEMINI.md"]`. When it exists without `AGENTS.md`, a suggestion is printed. |
+
+When `README.md`, `GEMINI.md`, `.cursorrules` or `.github/copilot-instructions.md` exist, the run lists them and suggests moving conventions into the manual sections of `AGENTS.md`.
+
+After a normal run, `context` prints the configuration examples of `-snippets`: MCP entries for `.mcp.json`, `.gemini/settings.json` and Codex `config.toml`, and a pre-commit hook.
+
+## Check in CI
+
+```bash
+gograph index .
+gograph context -check
+```
+
+```text
+erro: AGENTS.md ou .gograph/ARCHITECTURE.md desatualizados; rode `gograph context`
+```
+
+`-check` compares against the current database and does not re-index, so run `gograph index .` before it. When the files are current it prints `contexto atualizado (AGENTS.md e .gograph/ARCHITECTURE.md)` and exits 0.
+
+## Pre-commit hook
+
+From `gograph context -snippets`:
+
+```bash .git/hooks/pre-commit
+#!/usr/bin/env bash
+set -e
+gograph context --dir .
+git add AGENTS.md .gograph/ARCHITECTURE.md
+```
+
+## Watch
+
+```bash
+gograph context -watch
+```
+
+```text
+observando /home/me/shop (debounce 5s, Ctrl+C para sair)...
+```
+
+The command regenerates once at start, then after each change to a `.go`, `go.mod` or `go.sum` file, 5 seconds after the last change. Errors print as `[context watch] erro: ...` and the loop keeps running.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Serve the files and the graph to an agent | [MCP server](/mcp) |
+| Add descriptions shown in ARCHITECTURE.md | [describe](/commands/describe) |

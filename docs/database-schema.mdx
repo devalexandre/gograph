@@ -1,0 +1,149 @@
+---
+title: Database schema
+description: Tables, columns, indexes and meta keys of .gograph/graph.db, schema version 1, including the embeddings table for semantic search.
+---
+
+```sql
+CREATE TABLE IF NOT EXISTS functions (
+	id          INTEGER PRIMARY KEY,
+	name        TEXT NOT NULL UNIQUE,
+	package     TEXT NOT NULL,
+	file        TEXT NOT NULL DEFAULT '',
+	line_start  INTEGER NOT NULL DEFAULT 0,
+	line_end    INTEGER NOT NULL DEFAULT 0,
+	signature   TEXT NOT NULL DEFAULT '',
+	hash        TEXT NOT NULL DEFAULT '',
+	external    INTEGER NOT NULL DEFAULT 0,
+	description TEXT,
+	desc_hash   TEXT,
+	updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_functions_package ON functions(package);
+CREATE INDEX IF NOT EXISTS idx_functions_hash ON functions(hash);
+
+CREATE TABLE IF NOT EXISTS edges (
+	caller_id INTEGER NOT NULL REFERENCES functions(id) ON DELETE CASCADE,
+	callee_id INTEGER NOT NULL REFERENCES functions(id) ON DELETE CASCADE,
+	kind      TEXT NOT NULL,
+	PRIMARY KEY (caller_id, callee_id, kind)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_edges_callee ON edges(callee_id);
+
+CREATE TABLE IF NOT EXISTS embeddings (
+	function_id INTEGER PRIMARY KEY REFERENCES functions(id) ON DELETE CASCADE,
+	text_hash   TEXT NOT NULL,
+	vector      BLOB NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+) WITHOUT ROWID;
+```
+
+The database is opened with foreign keys on, WAL journal mode and a 5 second busy timeout. Readers can query it while `watch` writes. Every command that opens a database creates the file and the tables when they do not exist.
+
+## functions
+
+One row per function. Module functions have `external = 0`. Standard library and dependency functions called by the module have `external = 1`, with no file, lines, hash or description.
+
+| Column | Type | Content |
+|--------|------|---------|
+| `id` | integer | Row ID. Kept across re-indexes for a function with the same `name`. |
+| `name` | text | Full name, unique. `example.com/shop/order.Process`, `example.com/shop/store.(*Store).Save`, `example.com/shop/order.NewDefault$1` for a closure. |
+| `package` | text | Import path. |
+| `file` | text | Path relative to the module root. External rows: empty. |
+| `line_start`, `line_end` | integer | First and last line of the declaration. External rows: `0`. |
+| `signature` | text | Module rows: the declaration up to the opening brace, on one line, such as `func Process(s Saver, id string, items []Item) error`. External rows: the type, such as `func(format string, a ...any) (err error)`. |
+| `hash` | text | SHA-256 of the token sequence of the declaration. Comments and formatting do not change it. External rows: empty. |
+| `external` | integer | `1` for standard library and dependency functions and for interface methods used as the target of unresolved calls. |
+| `description` | text | JSON written by [describe](/commands/describe), or `NULL`. |
+| `desc_hash` | text | The `hash` the description was generated for. When it differs from `hash`, the description is stale. |
+| `updated_at` | text | RFC 3339 UTC time of the last index that changed the row's hash. |
+
+```bash
+sqlite3 -header -column .gograph/graph.db "SELECT id, name, external, file, line_start, line_end FROM functions ORDER BY id"
+```
+
+```text
+id  name                                  external  file            line_start  line_end
+--  ------------------------------------  --------  --------------  ----------  --------
+1   errors.New                            1                         0           0
+2   example.com/shop.main                 0         main.go         9           14
+3   example.com/shop/order.NewDefault     0         order/order.go  42          47
+4   example.com/shop/order.NewDefault$1   0         order/order.go  44          46
+5   example.com/shop/order.Process        0         order/order.go  31          39
+6   example.com/shop/order.Total          0         order/order.go  22          28
+7   example.com/shop/store.(*Store).Get   0         store/store.go  35          43
+8   example.com/shop/store.(*Store).Save  0         store/store.go  24          32
+9   example.com/shop/store.New            0         store/store.go  19          21
+10  fmt.Errorf                            1                         0           0
+11  log.Fatal                             1                         0           0
+12  sync.(*Mutex).Lock                    1                         0           0
+13  sync.(*Mutex).Unlock                  1                         0           0
+```
+
+## edges
+
+One row per call from a module function. The same pair can appear once per kind.
+
+| Column | Type | Content |
+|--------|------|---------|
+| `caller_id` | integer | `functions.id` of the caller. Always a module function. |
+| `callee_id` | integer | `functions.id` of the callee. Module or external. |
+| `kind` | text | `static`, `interface`, `closure`, `dynamic`, `go` or `defer`. See [Edge kinds](/commands/indexing#edge-kinds). |
+
+Deleting a function deletes its edges (`ON DELETE CASCADE`). `idx_edges_callee` serves caller lookups.
+
+## embeddings
+
+One vector per module function, written by [embed](/commands/search#embed) for semantic search.
+
+| Column | Type | Content |
+|--------|------|---------|
+| `function_id` | integer | `functions.id`. Deleting the function deletes its vector. |
+| `text_hash` | text | SHA-256 of the model name and the embedded text. A different hash means the vector is rebuilt on the next `embed`. |
+| `vector` | blob | The vector, normalized to length 1, as little-endian `float32` values. |
+
+```bash
+sqlite3 .gograph/graph.db "SELECT function_id, text_hash, length(vector) FROM embeddings LIMIT 2"
+```
+
+```text
+2|eab65cbe7d2a9691f1910dbaf7495164d1cf079116cb3855a75409628a597364|4096
+3|587323c2cda89148e6d4b64c5f7f2057f2d2769528b55cd94c149910d03ed5e3|4096
+```
+
+`qwen3-embedding:0.6b` gives 1024 dimensions, 4096 bytes per vector.
+
+## meta
+
+| Key | Written by | Value |
+|-----|------------|-------|
+| `module` | `index`, `watch`, `server`, `mcp`, `context`, `corpus index` | Module path. |
+| `root` | `index`, `watch`, `server`, `mcp`, `context`, `corpus index` | Absolute path of the module root. `server` uses it when no directory is given. |
+| `last_commit` | `index`, `corpus index` | `git rev-parse HEAD` of the root, or empty outside a repository. The watcher and `context` leave it as it was. |
+| `schema_version` | every re-index | `1`. |
+| `model_version` | `describe`, `corpus describe` | Backend and model of the last run that wrote a description, such as `ollama/qwen3.5:4b`. |
+| `embedding_model` | `embed` | Ollama model of the stored vectors, such as `qwen3-embedding:0.6b`. Searches embed the query with it. |
+| `source`, `license` | `corpus index` | Repository name and SPDX license. |
+
+```bash
+sqlite3 .gograph/graph.db "SELECT * FROM meta"
+```
+
+```text
+embedding_model|qwen3-embedding:0.6b
+last_commit|b68f9ab72bef03851efe81de33ad048a190b3b3d
+model_version|ollama/qwen3.5:4b
+module|example.com/shop
+root|/home/me/shop
+schema_version|1
+```
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Queries over these tables | [Using with agents](/using-with-agents#sql-queries) |
+| How the rows are produced | [index and watch](/commands/indexing) |

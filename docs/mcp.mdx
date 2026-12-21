@@ -1,0 +1,247 @@
+---
+title: MCP server
+description: Run gograph mcp over stdio so an agent can search functions, list callers and callees, measure impact and read code through MCP tools.
+---
+
+```json .mcp.json
+{
+  "mcpServers": {
+    "gograph": {
+      "command": "gograph",
+      "args": ["mcp", "--dir", "."]
+    }
+  }
+}
+```
+
+`gograph mcp` serves the graph in `.gograph/graph.db` as MCP tools over stdin and stdout. Register it in any MCP client as a local command. The client starts the process, and the agent calls the tools.
+
+```bash
+gograph mcp
+```
+
+<Note>
+When the database is empty or missing, `gograph mcp` indexes the module before it answers the first request, and logs it on stderr:
+
+```text
+gograph mcp: índice vazio, indexando /home/me/shop…
+gograph mcp: 2 funções, 1 arestas em 60ms
+```
+
+If the module does not load, it exits with the error instead of serving an empty graph. When the database already exists, it starts at once and, with `-watch` on (the default), re-indexes in the background to catch changes made while it was off. After that it re-indexes after each change to a `.go`, `go.mod` or `go.sum` file while the session is open. Everything it logs goes to stderr, so stdout stays for the protocol.
+</Note>
+
+## Flags
+
+```bash
+gograph mcp [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-dir` | string | `.` | Module root. |
+| `-db` | string | `<dir>/.gograph/graph.db` | Database to read. |
+| `-watch` | bool | `true` | Re-index after file changes, with a 500 ms debounce, while the server runs. `-watch=false` turns it off. |
+| `-search` | string | `auto` | Mode for `search_functions`: `auto`, `texto` (terms only) or `vetores` (vectors only). See [search](/commands/search). |
+| `-ollama-host` | string | `http://localhost:11434` | Ollama address, used to embed the query in semantic search. |
+
+The flag package accepts `-dir` and `--dir` alike.
+
+## Register it with a client
+
+`gograph context -snippets` prints ready-made entries. The server is the same command in every client: `gograph mcp --dir .`, started in the project root.
+
+| Client config | Entry |
+|---------------|-------|
+| `.mcp.json` | `{"mcpServers": {"gograph": {"command": "gograph", "args": ["mcp", "--dir", "."]}}}` |
+| `.gemini/settings.json` | The same `mcpServers` object, next to `"context": {"fileName": ["AGENTS.md", "GEMINI.md"]}`. |
+| Codex `config.toml` | `[mcp_servers.gograph]` with `command = "gograph"` and `args = ["mcp", "--dir", "."]`. |
+| [deep-agent-go](/deep-agent-go) | `MCPServers: []deepagent.MCPServer{{Name: "gograph", Command: "gograph", Args: []string{"mcp"}}}` |
+
+The `gograph` binary must be on the `PATH` the client uses. See [Install](/install).
+
+## Tools
+
+Function names can be full (`example.com/shop/order.Process`) or just their end (`Process`, `order.Process`, `Store.Save`, `store.(*Store).Save`). When a name matches more than one function, the tool returns an error that lists the candidates. When it matches none, the error lists up to 5 similar names.
+
+| Tool | Parameters | Returns |
+|------|------------|---------|
+| `search_functions` | `query` (string, required): what the function does, or part of its name, package or file | Up to 10 functions, best match first, each with `file:line` and its description (or its signature when it has none). |
+| `who_calls` | `name` (string, required) | The functions that call it directly, with edge kind, `file:line` and description. |
+| `calls_made_by` | `name` (string, required) | Module functions it calls, then standard library and dependency functions, with edge kind. |
+| `impact` | `name` (string, required), `depth` (integer, 1 to 5, default 2) | Callers level by level, up to `depth` levels. |
+| `get_function` | `name` (string, required) | Full name, location, signature and description, without code. |
+| `get_code` | `name` (string, required) | The source lines of the function, from the file on disk. Cut at 300 lines. |
+| `package_summary` | `path` (string, required): package path or name | The package section of `.gograph/ARCHITECTURE.md`, or up to 30 functions of matching packages with their signatures when that file does not exist. |
+| `project_summary` | none | The content of `AGENTS.md`, or the module path with a hint to run `gograph context`. |
+
+Lists stop at 80 entries and end with `(and N more)`. Descriptions come from [describe](/commands/describe) and show the `purpose` field. `callers` and `callees` are still accepted as old names for `who_calls` and `calls_made_by`.
+
+`package_summary` and `project_summary` read the files written by [`gograph context`](/commands/context).
+
+## Calls and answers
+
+These answers come from the `example.com/shop` module of the [Quick start](/quickstart), with English descriptions from `gograph describe`.
+
+<CodeGroup>
+```text who_calls {"name": "Total"}
+1 function(s) CALL example.com/shop/order.Total:
+- example.com/shop/order.Process [static] (order/order.go:31): validates non-empty orders and saves their calculated total.
+```
+
+```text calls_made_by {"name": "order.Process"}
+Project functions called BY example.com/shop/order.Process (2):
+- example.com/shop/order.Total [static] (order/order.go:22): Calculates the total price by summing item prices multiplied by quantities.
+- example.com/shop/store.(*Store).Save [interface] (store/store.go:24): Stores an order's total value by ID.
+From the standard library and dependencies (1):
+- fmt.Errorf [static]
+```
+
+```text impact {"name": "Total", "depth": 3}
+Changing example.com/shop/order.Total affects 4 function(s) within 3 level(s) of callers:
+Level 1 (call the function directly):
+- example.com/shop/order.Process [static] (order/order.go:31): validates non-empty orders and saves their calculated total.
+Level 2 (call something from level 1):
+- example.com/shop/order.NewDefault$1 [static] (order/order.go:44): wraps order creation to validate and save it.
+Level 3 (call something from level 2):
+- example.com/shop.main [closure] (main.go:9): initializes an order processor and executes a test order.
+- example.com/shop/order.NewDefault [closure] (order/order.go:42): returns a function that processes orders using an in-memory store.
+```
+
+```text get_function {"name": "Store.Save"}
+Function: example.com/shop/store.(*Store).Save
+Location: store/store.go:24-32
+Signature: func (s *Store) Save(id string, total int) error
+Description: Stores an order's total value by ID.
+```
+
+```text get_code {"name": "order.Total"}
+example.com/shop/order.Total (order/order.go:22-28)
+func Total(items []Item) int {
+	sum := 0
+	for _, it := range items {
+		sum += it.Price * it.Qty
+	}
+	return sum
+}
+```
+
+```text search_functions {"query": "save the order total"}
+Most relevant functions for "save the order total", best match first:
+- example.com/shop/store.(*Store).Save (store/store.go:24)
+  Stores an order's total value by ID.
+- example.com/shop/order.Process (order/order.go:31)
+  validates non-empty orders and saves their calculated total.
+- example.com/shop/order.Total (order/order.go:22)
+  Calculates the total price by summing item prices multiplied by quantities.
+- example.com/shop/order.NewDefault$1 (order/order.go:44)
+  wraps order creation to validate and save it.
+- example.com/shop/store.(*Store).Get (store/store.go:35)
+  Returns the total of an order by ID, or ErrNotFound if missing.
+- example.com/shop/order.NewDefault (order/order.go:42)
+  returns a function that processes orders using an in-memory store.
+- example.com/shop.main (main.go:9)
+  initializes an order processor and executes a test order.
+- example.com/shop/store.New (store/store.go:19)
+  creates and returns a new empty Store instance.
+```
+
+```text who_calls {"name": "Totals"}
+error: function Totals does not exist in this project. Similar names, which are other functions:
+- example.com/shop/order.Total (order/order.go:22)
+- example.com/shop/order.Process (order/order.go:31)
+- example.com/shop/store.(*Store).Get (store/store.go:35)
+- example.com/shop/store.(*Store).Save (store/store.go:24)
+```
+</CodeGroup>
+
+A failed lookup returns the text with `isError: true`, so the agent can read the candidates and call again.
+
+## From Go
+
+This client uses the official Go SDK, `github.com/modelcontextprotocol/go-sdk`, to start `gograph mcp`, list the tools and call one.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func main() {
+	ctx := context.Background()
+	client := mcp.NewClient(&mcp.Implementation{Name: "example", Version: "0.1.0"}, nil)
+	transport := &mcp.CommandTransport{Command: exec.Command("gograph", "mcp", "-dir", os.Args[1])}
+	session, err := client.Connect(ctx, transport, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer session.Close()
+
+	tools, err := session.ListTools(ctx, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, t := range tools.Tools {
+		fmt.Println("tool:", t.Name)
+	}
+
+	var args map[string]any
+	if err := json.Unmarshal([]byte(os.Args[3]), &args); err != nil {
+		log.Fatal(err)
+	}
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: os.Args[2], Arguments: args})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range res.Content {
+		if text, ok := c.(*mcp.TextContent); ok {
+			fmt.Println(text.Text)
+		}
+	}
+}
+```
+
+```bash
+go run . ~/shop who_calls '{"name":"Total"}'
+```
+
+```text
+tool: search_functions
+tool: who_calls
+tool: calls_made_by
+tool: impact
+tool: get_function
+tool: get_code
+tool: package_summary
+tool: project_summary
+1 function(s) CALL example.com/shop/order.Total:
+- example.com/shop/order.Process [static] (order/order.go:31): validates non-empty orders and saves their calculated total.
+```
+
+## Protocol
+
+| Item | Value |
+|------|-------|
+| Transport | JSON-RPC 2.0, one message per line on stdin and stdout |
+| Protocol version | `2024-11-05` |
+| Server info | `{"name": "gograph", "version": "1.0.0"}` |
+| Methods | `initialize`, `ping`, `tools/list`, `tools/call` |
+| Capabilities | `tools` |
+
+`Ctrl+C` or `SIGTERM` stops the server.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Run deep-agent-go with these tools | [Use with deep-agent-go](/deep-agent-go) |
+| Add descriptions and vectors for `search_functions` | [describe](/commands/describe), [search and embed](/commands/search) |
+| Generate the files behind the summary tools | [context](/commands/context) |

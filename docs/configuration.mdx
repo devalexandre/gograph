@@ -1,0 +1,77 @@
+---
+title: Configuration
+description: Defaults, file locations and environment variables that gograph reads or sets. Configuration is by flags only.
+---
+
+```bash
+gograph index -db /tmp/shop-graph.db ~/shop
+gograph server -db /tmp/shop-graph.db -addr 127.0.0.1:9090 ~/shop
+ANTHROPIC_API_KEY=sk-ant-... gograph describe -backend anthropic ~/shop
+```
+
+gograph has no configuration file. Each command takes flags, listed on its page, and an optional directory, the module root (default `.`).
+
+## Defaults
+
+| Setting | Default | Change with |
+|---------|---------|-------------|
+| Database | `<dir>/.gograph/graph.db` | `-db` on every command except `corpus` |
+| Server address | `127.0.0.1:8080` (this machine only) | `server -addr` |
+| Ollama address | `http://localhost:11434` | `-ollama-host` |
+| Description backend | `ollama` (`describe`), `anthropic` (`corpus`) | `-backend` |
+| Description model | `qwen3.5:4b` (Ollama), `claude-opus-5-5` (Anthropic) | `-model` |
+| Description language | `en` | `describe -lang` |
+| Embedding model | `qwen3-embedding:0.6b` | `embed -model` |
+| Search mode | `auto` | `-search` on `search` and `mcp` |
+| Search results | `10` | `search -n` |
+| MCP re-index on change | on | `mcp -watch=false` |
+| Bench model | `qwen2.5-coder:1.5b` | `bench -model` |
+| Watch debounce | `500ms` (`5s` for `context -watch`) | `watch -interval` |
+| Unresolved call limit | `10` targets | `index -max-targets` |
+| Context budget | `24000` characters | `-budget` |
+| Corpus directory | `corpus` | `corpus -dir` |
+
+Paths are made absolute from the current directory. The database directory is created when it does not exist.
+
+## Files
+
+| Path | Written by |
+|------|------------|
+| `<dir>/.gograph/graph.db` (plus `-wal` and `-shm` files) | `index`, `watch`, `describe`, `embed`, and the re-index of `server`, `mcp` and `context`. Read by `search`, `audit`, `bench`. |
+| `<dir>/AGENTS.md`, `<dir>/.gograph/ARCHITECTURE.md`, `<dir>/.gograph/context_cache.json` | `context`. Read by the `mcp` tools `project_summary` and `package_summary`. |
+| `<dir>/CLAUDE.md`, `<dir>/.gemini/settings.json` | `context`, only when the file does not exist. See [context](/commands/context). |
+| `-jsonl` file | `describe`, appended. |
+| `-out` file | `audit` (overwritten), `bench` (appended, resumes). |
+| `<corpus>/manifest.json`, `src/`, `db/`, `modcache/`, `dataset.jsonl`, `implement.jsonl`, `teach.jsonl`, `audit.jsonl` | `corpus` steps. See [corpus](/commands/corpus). |
+
+Add `.gograph/` to `.gitignore`.
+
+## Environment variables
+
+### Read by gograph
+
+| Variable | Used by | Effect |
+|----------|---------|--------|
+| `ANTHROPIC_API_KEY` | `-backend anthropic` | API key. gograph refuses to start the backend when both this and `ANTHROPIC_AUTH_TOKEN` are empty. |
+| `ANTHROPIC_AUTH_TOKEN` | `-backend anthropic` | Bearer token, accepted in place of the API key. |
+| `ANTHROPIC_BASE_URL` | `-backend anthropic` | API base URL. Read by the Anthropic Go SDK. |
+| `PATH` | all | gograph runs `go` (package loading, build, test), `git` (`index`, `corpus fetch`) and `gh` (`corpus search`, `corpus add`) from the `PATH`. |
+| Go variables (`GOFLAGS`, `GOPROXY`, `GOWORK`, `GOOS`, and so on) | `index`, `watch`, `server`, `mcp`, `context`, `audit`, `bench` | Passed to the `go` command that loads and builds packages. |
+
+### Set by gograph
+
+| Variable | When | Value |
+|----------|------|-------|
+| `GOMODCACHE`, `GOFLAGS`, `GOTOOLCHAIN`, `CGO_ENABLED`, `GOWORK` | `corpus` steps, and `audit` or `bench` with `-corpus` | `<corpus>/modcache`, `-mod=mod -modcacherw`, `local`, `0`, `off`. |
+| `GOROOT` | `audit`, `bench` and `corpus` with `-go` | The parent of the Go binary's directory. |
+| `PATH` | `audit` and `corpus audit` with `-go` | The Go binary's directory goes first. |
+| `GIT_TERMINAL_PROMPT`, `GIT_LFS_SKIP_SMUDGE` | `corpus fetch` | `0` and `1`, for unattended clones. |
+
+The changes apply to the commands gograph starts.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Flags per command | [index and watch](/commands/indexing), [server](/commands/server), [describe](/commands/describe), [search and embed](/commands/search), [context](/commands/context), [MCP server](/mcp) |
+| Database columns | [Database schema](/database-schema) |

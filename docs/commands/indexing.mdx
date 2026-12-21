@@ -1,0 +1,150 @@
+---
+title: index and watch
+description: Build .gograph/graph.db once with gograph index, or keep it in sync with gograph watch.
+---
+
+```bash
+gograph index .
+gograph index -tests .
+gograph index -cha .
+gograph watch -interval 1s .
+```
+
+Both commands take an optional directory, the module root (default `.`). The database goes to `<dir>/.gograph/graph.db` unless `-db` is set.
+
+## index
+
+```bash
+gograph index [flags] [dir]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-db` | string | `<dir>/.gograph/graph.db` | SQLite file to write. The directory is created if it does not exist. |
+| `-tests` | bool | `false` | Include `_test.go` files. |
+| `-cha` | bool | `false` | Use CHA only and skip VTA. Faster, with less precise interface and function-value calls. |
+| `-max-targets` | int | `10` | Most targets one dynamic call can have before it is treated as unresolved. |
+
+```text
+módulo:    example.com/shop
+funções:   8 (8 novas, 0 alteradas, 0 removidas)
+externas:  5
+arestas:   14
+tempo:     950ms (carga 460ms, ssa 190ms, call graph 280ms, extração 0s, sqlite 0s)
+banco:     /home/me/shop/.gograph/graph.db
+```
+
+| Line | Meaning |
+|------|---------|
+| `módulo` | Module path. |
+| `funções` | Module functions, then how many are new, have a different body hash, or were removed since the last index. The removed count also includes external rows that are no longer called. |
+| `ignorados` | Printed only when some packages do not compile. See [Packages that do not compile](#packages-that-do-not-compile). |
+| `externas` | Standard library and dependency functions called by the module. |
+| `arestas` | Calls stored in `edges`. |
+| `tempo` | Total time, then package loading, SSA build, call graph, extraction and the SQLite write. |
+| `banco` | Database path. |
+
+### How the graph is built
+
+1. Packages matching `./...` load through `golang.org/x/tools/go/packages`, with types and syntax.
+2. The SSA program is built with generics instantiated.
+3. The call graph starts from CHA. Without `-cha`, VTA refines it.
+4. Every non-synthetic function of the main module becomes a row. Declarations that SSA drops, such as unused functions, are added from the syntax tree so the index lists every function in the code.
+5. Calls from module functions become edges. Calls into the standard library and dependencies point to `external` rows.
+
+### Edge kinds
+
+| Kind | Meaning |
+|------|---------|
+| `static` | Direct call to a known function. |
+| `interface` | Call through an interface method. |
+| `closure` | Anonymous function defined or called by its parent. |
+| `dynamic` | Call through a value of `func` type. |
+| `go` | Call started with `go`. |
+| `defer` | Call deferred with `defer`. |
+
+### Dynamic calls with many targets
+
+A call site that resolves to more than `-max-targets` functions is treated as unresolved, as with `err.Error()` or `w.Write()`, where any type in the program fits.
+
+| Call | Stored as |
+|------|-----------|
+| Interface call, more than `-max-targets` targets | One edge to the interface method, for example `error.Error`, stored as an external row. |
+| Interface call to an implementation outside the module | One edge to the interface method. |
+| Interface call to implementations in the module, within the limit | One edge per implementation. |
+| `func` value call, more than `-max-targets` targets | No edge. |
+
+### Re-indexing
+
+Each run replaces the graph in one transaction:
+
+| Function state | What happens |
+|----------------|--------------|
+| Same name as before | Keeps its `id`, `description` and `desc_hash`. `updated_at` changes only when the hash changes. |
+| Body hash changed | Counted as `alteradas`. Its description becomes stale and `describe` picks it up again. |
+| No longer in the code | Row deleted, with its edges. |
+
+The hash covers the token sequence of the function. Comments, blank lines and `gofmt` changes leave it unchanged.
+
+### Packages that do not compile
+
+A package that does not compile, or that imports one that does not, is skipped with a warning on stderr. Its functions from the previous index stay in the database, with their descriptions and outgoing edges. Here `report.Sum` calls a function that no longer exists:
+
+```text
+aviso: pacote ignorado example.com/shop/report: /home/me/shop/report/report.go:7:15: undefined: order.Totals
+módulo:    example.com/shop
+funções:   9 (0 novas, 0 alteradas, 0 removidas)
+ignorados: 1 pacotes que não compilam (1 funções mantidas do índice anterior)
+externas:  5
+arestas:   15
+tempo:     1.01s (carga 490ms, ssa 200ms, call graph 310ms, extração 0s, sqlite 0s)
+banco:     /home/me/shop/.gograph/graph.db
+```
+
+When no package of the module compiles, `index` fails with the first error.
+
+<Warning>
+With `-tests`, gograph also indexes the test main that `go test` generates, such as `example.com/shop/order.test.main`. Its `file` column points into the Go build cache.
+</Warning>
+
+## watch
+
+```bash
+gograph watch [flags] [dir]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-db` | string | `<dir>/.gograph/graph.db` | SQLite file to write. |
+| `-tests` | bool | `false` | Include `_test.go` files. |
+| `-cha` | bool | `false` | Use CHA only and skip VTA. |
+| `-interval` | duration | `500ms` | Debounce: how long to wait after the last change before re-indexing. |
+
+```text
+monitorando /home/me/shop -> /home/me/shop/.gograph/graph.db (Ctrl+C para sair)
+[watch 22:04:51] +0 ~0 -0 funções, +0 -0 arestas
+[watch 22:04:54] +0 ~1 -0 funções, +0 -0 arestas
+[watch 22:04:57] +0 ~1 -0 funções, +0 -0 arestas
+
+encerrando…
+encerrado
+```
+
+`watch` indexes once at start, then listens for file system notifications. A change to a `.go`, `go.mod` or `go.sum` file starts the `-interval` timer, and each new change restarts it. When the timer ends, the module is re-indexed. Each line counts added, changed and removed functions, then added and removed edges, against the previous index.
+
+| Detail | Behavior |
+|--------|----------|
+| Directories skipped | `.git`, `.gograph`, `vendor`, `node_modules`, `.venv*`. New directories are watched as they appear. |
+| Files watched | `*.go`, `go.mod` and `go.sum`. Generated files (`Code generated ... DO NOT EDIT`) are ignored. |
+| Package that does not compile | Its last indexed functions and edges stay in the graph. |
+| `-max-targets` | Not available. `watch` uses the default, `10`. |
+| Stop | `Ctrl+C` or `SIGTERM`. A second signal exits at once. |
+
+`gograph server`, `gograph mcp` and `gograph context -watch` run the same watcher.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Browse the graph in a browser | [server](/commands/server) |
+| Query the tables | [Database schema](/database-schema) |

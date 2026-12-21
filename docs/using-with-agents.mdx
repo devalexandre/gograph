@@ -1,0 +1,230 @@
+---
+title: Using with agents
+description: Give a coding agent the gograph MCP tools, keep the graph current while it edits, and fall back to SQL and HTTP queries.
+---
+
+```bash
+gograph index .
+gograph describe .
+gograph context
+```
+
+```json .mcp.json
+{
+  "mcpServers": {
+    "gograph": {
+      "command": "gograph",
+      "args": ["mcp", "--dir", "."]
+    }
+  }
+}
+```
+
+The main path for agents is the [MCP server](/mcp): the client starts `gograph mcp`, and the agent calls `search_functions`, `who_calls`, `calls_made_by`, `impact`, `get_function`, `get_code`, `package_summary` and `project_summary`. The server re-indexes after each file change, so answers follow the agent's edits.
+
+| Entry point | Agent needs | Best for |
+|-------------|-------------|----------|
+| [`gograph mcp`](/mcp) | An MCP client | Everyday work: search, callers, callees, impact, code. |
+| `AGENTS.md` and `.gograph/ARCHITECTURE.md` | Nothing; clients read `AGENTS.md` at start | Project and package overview. Written by [`gograph context`](/commands/context). |
+| `.gograph/graph.db` | A shell tool and the `sqlite3` CLI | Custom queries, including recursive ones. |
+| `gograph server` JSON API | An HTTP tool, or `curl` | One function with source, callers and callees. |
+
+## Workflow
+
+1. Index the module once: `gograph index .`. `gograph mcp` also indexes on its first start, but on a large module indexing ahead keeps the first session from waiting.
+2. Optional: `gograph describe .` for descriptions, `gograph embed .` for semantic search, `gograph context` for `AGENTS.md`.
+3. Register `gograph mcp` in the agent client. See [Register it with a client](/mcp#register-it-with-a-client), or [Use with deep-agent-go](/deep-agent-go).
+4. Before an edit, the agent finds the function with `search_functions`, then checks `who_calls` and `impact`.
+5. After the edit, the server re-indexes. The agent checks `who_calls` again and runs the tests.
+
+```text title="Task for the agent"
+Before you change a function, look it up with the gograph tools:
+get_function for its signature, who_calls and impact for what depends on it.
+After the change, call who_calls again and run go test ./...
+```
+
+## SQL queries
+
+For clients without MCP, or for questions the tools do not cover, query the database directly. Keep `gograph watch .` running so it stays current.
+
+All queries run on the `example.com/shop` module from the [Quick start](/quickstart). Full names follow `<import path>.Func`, `<import path>.(*Type).Method` or `<import path>.Type.Method`.
+
+### Find a function
+
+```bash
+sqlite3 .gograph/graph.db "
+  SELECT id, name, signature, file, line_start, line_end
+  FROM functions
+  WHERE external = 0 AND name LIKE '%Process%'"
+```
+
+```text
+5|example.com/shop/order.Process|func Process(s Saver, id string, items []Item) error|order/order.go|31|39
+```
+
+### Callers
+
+```bash
+sqlite3 .gograph/graph.db "
+  SELECT f.name, e.kind
+  FROM edges e
+  JOIN functions f ON f.id = e.caller_id
+  JOIN functions t ON t.id = e.callee_id
+  WHERE t.name = 'example.com/shop/order.Total'"
+```
+
+```text
+example.com/shop/order.Process|static
+```
+
+### Callees
+
+```bash
+sqlite3 .gograph/graph.db "
+  SELECT c.name, e.kind, c.external
+  FROM edges e
+  JOIN functions c ON c.id = e.callee_id
+  JOIN functions f ON f.id = e.caller_id
+  WHERE f.name = 'example.com/shop/order.Process'
+  ORDER BY c.external, c.name"
+```
+
+```text
+example.com/shop/order.Total|static|0
+example.com/shop/store.(*Store).Save|interface|0
+fmt.Errorf|static|1
+```
+
+### Transitive callers (impact of a change)
+
+```bash
+sqlite3 .gograph/graph.db "
+  WITH RECURSIVE up(id, depth) AS (
+    SELECT id, 0 FROM functions WHERE name = 'example.com/shop/order.Total'
+    UNION
+    SELECT e.caller_id, up.depth + 1 FROM edges e JOIN up ON e.callee_id = up.id WHERE up.depth < 5
+  )
+  SELECT f.name, MIN(up.depth) AS depth
+  FROM up JOIN functions f ON f.id = up.id
+  WHERE up.depth > 0
+  GROUP BY f.name ORDER BY depth, f.name"
+```
+
+```text
+example.com/shop/order.Process|1
+example.com/shop/order.NewDefault$1|2
+example.com/shop.main|3
+example.com/shop/order.NewDefault|3
+```
+
+`depth < 5` bounds the walk. Raise it for deeper call chains.
+
+### Package overview with descriptions
+
+```bash
+sqlite3 .gograph/graph.db "
+  SELECT name, json_extract(description, '$.purpose')
+  FROM functions
+  WHERE package = 'example.com/shop/order' AND description IS NOT NULL"
+```
+
+```text
+example.com/shop/order.NewDefault|returns a function that processes orders using an in-memory store.
+example.com/shop/order.NewDefault$1|wraps order creation to validate and save it.
+example.com/shop/order.Process|validates non-empty orders and saves their calculated total.
+example.com/shop/order.Total|Calculates the total price by summing item prices multiplied by quantities.
+```
+
+Descriptions exist only after [describe](/commands/describe). They are model output.
+
+### Functions with no caller in the module
+
+```bash
+sqlite3 .gograph/graph.db "
+  SELECT f.name FROM functions f
+  WHERE f.external = 0
+    AND NOT EXISTS (SELECT 1 FROM edges e WHERE e.callee_id = f.id)
+  ORDER BY f.name"
+```
+
+```text
+example.com/shop.main
+example.com/shop/store.(*Store).Get
+```
+
+Entry points (`main`, exported API, test functions) show up here too. Calls from outside the module, such as callbacks from a library, are not stored.
+
+### One function over HTTP
+
+```bash
+gograph server . &
+curl -s "http://127.0.0.1:8080/api/source?id=5"
+```
+
+The answer holds the source lines, `calls` and `calledBy`. See [server](/commands/server#json-api).
+
+## From Go
+
+```go main.go
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"log"
+	"os"
+
+	_ "github.com/mattn/go-sqlite3"
+)
+
+func main() {
+	db, err := sql.Open("sqlite3", ".gograph/graph.db?mode=ro")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	rows, err := db.Query(`
+		SELECT f.name, f.file, f.line_start, e.kind
+		FROM edges e
+		JOIN functions f ON f.id = e.caller_id
+		JOIN functions t ON t.id = e.callee_id
+		WHERE t.name = ?
+		ORDER BY f.name`, os.Args[1])
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var name, file, kind string
+		var line int
+		if err := rows.Scan(&name, &file, &line, &kind); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("%s (%s:%d) [%s]\n", name, file, line, kind)
+	}
+	if err := rows.Err(); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+```bash
+go run . 'example.com/shop/store.(*Store).Save'
+```
+
+```text
+example.com/shop/order.Process (order/order.go:31) [interface]
+```
+
+The MCP server already offers this as `who_calls`.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Every MCP tool and its parameters | [MCP server](/mcp) |
+| Run deep-agent-go with the gograph tools | [Use with deep-agent-go](/deep-agent-go) |
+| Install the skill | [Skill](/skill) |
+| Every column you can query | [Database schema](/database-schema) |

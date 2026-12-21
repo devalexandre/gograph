@@ -1,0 +1,87 @@
+---
+title: corpus
+description: Build a dataset from permissively licensed Go repositories on GitHub with the gograph corpus steps.
+---
+
+```bash
+gograph corpus search -n 20 -min-stars 2000
+gograph corpus fetch
+gograph corpus index
+gograph corpus describe -sample 150
+gograph corpus status
+```
+
+`corpus` collects open-source Go repositories into a directory (default `corpus`), indexes each one into its own graph, and writes training and evaluation files from them. Each step reads and updates `<dir>/manifest.json`, so a step that stops halfway picks up where it left off.
+
+```bash
+gograph corpus <step> [flags] [args]
+```
+
+## Steps
+
+| Step | What it does | Writes |
+|------|--------------|--------|
+| `search` | Searches GitHub for Go repositories with an MIT, Apache-2.0, BSD-3-Clause or BSD-2-Clause license, not archived and not forks, sorted by stars. Adds up to `-n` new ones. | `manifest.json` |
+| `add <owner/repo>...` | Adds the named repositories after checking their license. Fails on a license outside the list. | `manifest.json` |
+| `fetch` | Shallow-clones every `candidate`. A repository without `go.mod` at the root is marked `failed`. | `src/<owner>__<repo>/` |
+| `index` | Indexes every `fetched` repository, with a `-timeout` per repository. | `db/<owner>__<repo>.db` |
+| `describe` | Describes a sample of functions of every `indexed` repository. Uses the Anthropic backend by default. | `dataset.jsonl`, descriptions in each database |
+| `implement` | Exports function-writing examples from the code, without a model. | `implement.jsonl` |
+| `teach` | Generates writing, edit and fix examples with a model. Requires `-backend anthropic`. Skips functions already in the file. | `teach.jsonl` |
+| `recontext` | Rebuilds the context of every `teach.jsonl` entry with the current prompt format. Keeps the old file. | `teach.jsonl`, `teach.jsonl.bak` |
+| `audit` | Runs [audit](/commands/audit-and-bench#audit) on every indexed repository. | `audit.jsonl` |
+| `status` | Prints each repository with its status, license, function count and described count. | Nothing |
+
+Repository status moves through `candidate`, `fetched`, `indexed` and `described`. A step that fails for one repository marks it `failed` with the error and goes on.
+
+## Flags
+
+All steps accept the same flag set. Each flag applies to the steps named in its description.
+
+| Flag | Type | Default | Steps | Description |
+|------|------|---------|-------|-------------|
+| `-dir` | string | `corpus` | all | Corpus directory. |
+| `-n` | int | `50` | `search` | Repositories to add. |
+| `-min-stars` | int | `1000` | `search` | Minimum stars. |
+| `-max-size-mb` | int | `80` | `search` | Maximum repository size. Repositories under 200 KB are skipped. |
+| `-timeout` | duration | `5m0s` | `index`, `audit` | Time limit per repository. |
+| `-sample` | int | `150` | `describe`, `implement`, `teach`, `audit` | Functions sampled per repository. In `describe`, their callees are added. |
+| `-min-lines` | int | `5` | `describe`, `implement`, `teach`, `audit` | Minimum size of sampled functions. |
+| `-max-lines` | int | `300` | `describe`, `implement`, `teach`, `audit` | Skip functions longer than this. |
+| `-repos` | int | `0` | `describe`, `teach` | Most repositories in this run. `0` means all. |
+| `-go` | string | `go` on the `PATH` | `teach`, `audit` | Go binary used to compile. |
+| `-ctx` | string | `real` | `implement`, `teach`, `recontext`, `audit` | Context mode: `real`, `oracle-distract` or `oracle`. See [Context modes](/commands/audit-and-bench#context-modes). |
+| `-budget` | int | `24000` | `implement`, `teach`, `recontext`, `audit` | Most context characters in `real` mode. |
+| `-backend` | string | `anthropic` | `describe`, `teach` | `ollama` or `anthropic`. |
+| `-model` | string | `qwen3.5:4b` (Ollama), `claude-opus-5-5` (Anthropic) | `describe`, `teach` | Model name. |
+| `-effort` | string | `low` | `describe`, `teach` | Anthropic effort: `low`, `medium`, `high`, `xhigh` or `max`. |
+| `-ollama-host` | string | `http://localhost:11434` | `describe` | Ollama address. |
+| `-j` | int | `1` (Ollama), `4` (Anthropic) | `describe`, `teach` | Concurrent model calls. |
+
+## Requirements
+
+| Step | Needs |
+|------|-------|
+| `search`, `add` | The `gh` CLI, signed in. The GitHub search API allows 30 requests per minute, so `search` waits 2 seconds between pages. |
+| `fetch` | `git` and network access. |
+| `index`, `audit`, `implement`, `teach` | The Go toolchain. Dependencies download into `<dir>/modcache`. |
+| `describe`, `teach` with `-backend anthropic` | `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`. |
+
+Go commands on corpus repositories run with this environment, added to the current one:
+
+| Variable | Value |
+|----------|-------|
+| `GOMODCACHE` | `<dir>/modcache` |
+| `GOFLAGS` | `-mod=mod -modcacherw` |
+| `GOTOOLCHAIN` | `local` |
+| `CGO_ENABLED` | `0` |
+| `GOWORK` | `off` |
+
+`bench -corpus <dir>` and `audit -corpus <dir>` use the same environment on a single module.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Measure a model on a repository | [bench](/commands/audit-and-bench#bench) |
+| Every environment variable gograph reads or sets | [Configuration](/configuration) |

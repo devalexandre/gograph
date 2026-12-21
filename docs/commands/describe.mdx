@@ -1,0 +1,150 @@
+---
+title: describe
+description: Generate a structured description of each function with a local Ollama model or the Anthropic API, stored in functions.description.
+---
+
+```bash
+gograph index .
+gograph describe .
+```
+
+```text
+[1/8] example.com/shop/order.Total ok
+[2/8] example.com/shop/store.(*Store).Get ok
+[3/8] example.com/shop/store.(*Store).Save ok
+[4/8] example.com/shop/order.Process ok
+[5/8] example.com/shop/order.NewDefault$1 ok
+[6/8] example.com/shop/store.New ok
+[7/8] example.com/shop/order.NewDefault ok
+[8/8] example.com/shop.main ok
+
+modelo:     ollama/qwen3.5:4b
+descritas:  8
+falharam:   0
+tempo:      26.75s (3.34s por descrição)
+```
+
+`describe` sends each pending function to a model and stores the answer as JSON in `functions.description`. A function is pending when it has no description, or when its description was generated for a different body hash. A second run only describes what changed since the first. Descriptions feed the [MCP tools](/mcp), [search](/commands/search) and [context](/commands/context).
+
+## Flags
+
+```bash
+gograph describe [flags] [dir]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-db` | string | `<dir>/.gograph/graph.db` | SQLite file. Must exist: run `gograph index` first. |
+| `-backend` | string | `ollama` | `ollama` or `anthropic`. |
+| `-model` | string | `qwen3.5:4b` (Ollama), `claude-opus-5-5` (Anthropic) | Model name. |
+| `-effort` | string | `low` | Effort for the Anthropic backend: `low`, `medium`, `high`, `xhigh` or `max`. |
+| `-ollama-host` | string | `http://localhost:11434` | Ollama address. |
+| `-j` | int | `1` (Ollama), `4` (Anthropic) | Concurrent model calls. |
+| `-limit` | int | `0` | Most functions in this run. `0` describes all pending functions. |
+| `-match` | string | none | Only functions whose full name contains this text. |
+| `-max-lines` | int | `400` | Skip functions longer than this. `0` removes the limit. |
+| `-lang` | string | `en` | Description language: `en` or `pt`. |
+| `-refresh` | bool | `false` | Also redo descriptions written in another language than `-lang`. |
+| `-jsonl` | string | none | Append the input and output of each description to this JSONL file. |
+
+## Backends
+
+| Backend | Defaults | Requirements |
+|---------|----------|--------------|
+| `ollama` | `qwen3.5:4b`, 1 call at a time | A running Ollama server with the model pulled. |
+| `anthropic` | `claude-opus-5-5`, effort `low`, 4 calls at a time | `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`. See [Configuration](/configuration#environment-variables). |
+
+```bash
+ollama pull qwen3.5:4b
+gograph describe -match order. .
+
+export ANTHROPIC_API_KEY=sk-ant-...
+gograph describe -backend anthropic -effort medium -j 8 .
+```
+
+The Ollama backend asks for JSON that follows the description schema, with temperature `0`. The Anthropic backend uses structured JSON output with the same schema and prints token usage at the end of the run.
+
+## Description format
+
+```bash
+sqlite3 .gograph/graph.db "SELECT description FROM functions WHERE name = 'example.com/shop/order.Process'"
+```
+
+```json
+{
+  "purpose": "validates non-empty orders and saves their calculated total.",
+  "calls": [
+    { "fn": "order.Total", "why": "calculate the total price from items" },
+    { "fn": "store.(*Store).Save", "why": "persist the order's total value" }
+  ],
+  "effects": [],
+  "errors": ["ErrInvalidOrder when items are empty", "passes on errors from Save"],
+  "concurrency": "",
+  "lang": "en"
+}
+```
+
+<Warning>
+Descriptions are model output. The validator checks the shape and that `calls` names real callees. It does not check the prose. In this run `qwen3.5:4b` named an `ErrInvalidOrder` error that the code does not have: `Process` returns `fmt.Errorf("order %s has no items", id)`.
+</Warning>
+
+| Field | Type | Content |
+|-------|------|---------|
+| `purpose` | string | One sentence on what the function is for. The prompt asks for at most 20 words. The validator accepts up to 25. |
+| `calls` | array of `{fn, why}` | Up to 5 relevant calls. `fn` must be one of the function's real callees, in short form (`order.Total`). `why` is the intent of the call. |
+| `effects` | array of strings | Side effects in the function's own body, such as writing a file or starting a goroutine. |
+| `errors` | array of strings | Errors the function returns and when. |
+| `concurrency` | string | Goroutines, channels, mutexes or context use, or empty. |
+| `lang` | string | `en` for English descriptions. Left out for Portuguese, the language of descriptions written before `-lang` existed. |
+
+## Language
+
+| `-lang` | Prompt and stored text |
+|---------|------------------------|
+| `en` (default) | English prompt and labels. Stored with `"lang": "en"`. |
+| `pt` | Portuguese prompt, the one used to build the training dataset. Stored without `lang`. |
+
+Switching `-lang` describes only new and changed functions. Add `-refresh` to redo the ones in the other language:
+
+```bash
+gograph describe -lang en -refresh .
+```
+
+An Ollama model trained by the project's `train/` scripts knows only the Portuguese format. With `-lang en` it fails with `o modelo <model> foi treinado só em português; use -lang pt`.
+
+## How a run works
+
+1. Functions are ordered so that callees are described before their callers. The input for each function then includes the `purpose` of each callee. In a call cycle, the function with the fewest pending callees goes first.
+2. The input holds the short name, the signature, the doc comment, the body and up to 40 callees with their edge kind.
+3. An answer that fails validation gets one retry with the reason appended. With the Ollama backend, `calls` entries that are not real callees are removed before validation.
+4. Accepted descriptions are written with `desc_hash` set to the function's hash. `meta.model_version` is set to the backend and model, for example `ollama/qwen3.5:4b`.
+
+`Ctrl+C` stops the run after the calls in flight. Descriptions already written stay in the database.
+
+## Dataset file
+
+With `-jsonl`, each accepted description appends one line:
+
+| Key | Content |
+|-----|---------|
+| `name`, `hash` | Function name and body hash. |
+| `model` | Backend and model, for example `ollama/qwen3.5:4b`. |
+| `system` | System prompt. |
+| `input` | Text sent for the function. |
+| `output` | Accepted description. |
+
+## Errors
+
+| Message | Cause |
+|---------|-------|
+| `índice não encontrado em <path>; rode gograph index primeiro` | No database at `-db`. |
+| `defina ANTHROPIC_API_KEY para usar o backend anthropic` | `-backend anthropic` without `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`. |
+| `backend desconhecido: <name>` | `-backend` is neither `ollama` nor `anthropic`. |
+| `linhas <a>-<b> fora do arquivo; rode o index de novo` | The file changed after the last index. |
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Read descriptions from an agent | [Using with agents](/using-with-agents#sql-queries) |
+| Columns that hold the description | [Database schema](/database-schema#functions) |

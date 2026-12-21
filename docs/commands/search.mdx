@@ -1,0 +1,111 @@
+---
+title: search and embed
+description: Find module functions by what they do or by name with gograph search, and build the vectors for semantic search with gograph embed.
+---
+
+```bash
+gograph index .
+gograph describe .
+gograph embed .
+gograph search "save the order total"
+```
+
+```text
+example.com/shop/store.(*Store).Save (store/store.go:24)
+    Stores an order's total value by ID.
+example.com/shop/order.Process (order/order.go:31)
+    validates non-empty orders and saves their calculated total.
+example.com/shop/order.Total (order/order.go:22)
+    Calculates the total price by summing item prices multiplied by quantities.
+example.com/shop/order.NewDefault$1 (order/order.go:44)
+    wraps order creation to validate and save it.
+example.com/shop/store.(*Store).Get (store/store.go:35)
+    Returns the total of an order by ID, or ErrNotFound if missing.
+example.com/shop/order.NewDefault (order/order.go:42)
+    returns a function that processes orders using an in-memory store.
+example.com/shop.main (main.go:9)
+    initializes an order processor and executes a test order.
+example.com/shop/store.New (store/store.go:19)
+    creates and returns a new empty Store instance.
+```
+
+`search` ranks the module's functions against a phrase and prints each one with `file:line` and its description. The same search backs the `search_functions` tool of the [MCP server](/mcp).
+
+## search
+
+```bash
+gograph search [flags] <phrase>
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-dir` | string | `.` | Module root. |
+| `-db` | string | `<dir>/.gograph/graph.db` | Database. Must exist: run `gograph index` first. |
+| `-search` | string | `auto` | `auto`, `texto` or `vetores`. |
+| `-n` | int | `10` | Most results. |
+| `-ollama-host` | string | `http://localhost:11434` | Ollama address, used to embed the phrase. |
+
+All words after the flags form the phrase. Put flags before it.
+
+### Modes
+
+| `-search` | How it ranks | Needs |
+|-----------|--------------|-------|
+| `auto` (default) | Vectors decide the order. Functions whose name contains an identifier from the phrase (a word with a dot, an underscore or an inner capital, or a one-word phrase) come first. Functions without a vector are merged in from the text ranking. | Vectors from `embed` for the semantic part. Without vectors, or when Ollama does not answer, it uses the text ranking and logs `busca semântica indisponível, usando só texto: ...` to stderr. |
+| `texto` | Terms of the phrase against the name and the description. Terms that are rare in the module weigh more, and a hit in the name weighs more than one in the description. Words with the same stem (`valida`, `validar`) count as a partial match. | The index. Descriptions improve it. |
+| `vetores` | Cosine similarity between the phrase and each function's vector. | Vectors. Fails with `o índice não tem vetores; rode gograph embed` without them. |
+
+```bash
+gograph search -search texto -n 3 "save order total"
+```
+
+```text
+example.com/shop/store.(*Store).Save (store/store.go:24)
+    Stores an order's total value by ID.
+example.com/shop/order.Total (order/order.go:22)
+    Calculates the total price by summing item prices multiplied by quantities.
+example.com/shop/order.NewDefault$1 (order/order.go:44)
+    wraps order creation to validate and save it.
+```
+
+## embed
+
+```bash
+gograph embed [flags] [dir]
+```
+
+```text
+vetores:   8 gerados, 0 já estavam em dia
+modelo:    qwen3-embedding:0.6b
+tempo:     9.36s
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-db` | string | `<dir>/.gograph/graph.db` | Database. Must exist. |
+| `-model` | string | `qwen3-embedding:0.6b` | Ollama embedding model. |
+| `-ollama-host` | string | `http://localhost:11434` | Ollama address. |
+
+```bash
+ollama pull qwen3-embedding:0.6b
+gograph embed .
+```
+
+Each module function gets one vector, built from its short name, the `purpose` of its description and the `why` of its calls. A function without a description is embedded from its signature, so run [describe](/commands/describe) first for better results.
+
+| Behavior | Detail |
+|----------|--------|
+| Incremental | A vector is rebuilt only when its source text or the model changes. A second run prints `0 gerados, 8 já estavam em dia`. |
+| Model change | Running with another `-model` deletes every vector and rebuilds them. The model is stored in `meta.embedding_model`, and searches embed the phrase with that model. |
+| Storage | The `embeddings` table. See [Database schema](/database-schema#embeddings). |
+| Batches | 32 texts per request. `Ctrl+C` stops the run; the next run resumes. |
+| Query prefixes | `nomic-embed-text`, `qwen3-embedding` and `embeddinggemma` models get the prefixes their authors recommend. |
+
+Re-index and re-describe before `embed` after large edits: vectors follow the descriptions.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Use search from an agent | [MCP server](/mcp) |
+| Generate the descriptions search reads | [describe](/commands/describe) |

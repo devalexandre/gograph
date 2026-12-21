@@ -1,0 +1,167 @@
+---
+title: audit and bench
+description: Check the context gograph builds for a function with gograph audit, and measure whether a model can rewrite sampled functions with gograph bench.
+---
+
+```bash
+gograph index .
+gograph audit .
+gograph bench -model qwen2.5-coder:1.5b -n 60 -tests .
+```
+
+Both commands work on the same sample of functions. For each one, gograph builds a prompt from the graph and the code around the function, with the body removed: file, package, imports, types, package constants and variables, functions available in the project, the doc comment and the signature.
+
+- `audit` checks whether that prompt names every project symbol the original body uses. It calls no model.
+- `bench` sends the prompt to a model, puts the answer in place of the original body and runs `go build`, and optionally `go vet` and the covering tests.
+
+## The sample
+
+| Rule | Value |
+|------|-------|
+| Functions considered | Module functions with a hash and a signature. Closures, `main`, `init`, `_test.go` files, `vendor/` paths, paths that contain `mock` and generated files are left out. |
+| Size | Between `-min-lines` and `-max-lines` lines. |
+| Order | By body hash. The same code gives the same sample on every run. |
+| `-tail` | Takes functions from the other end of the order and leaves out the first 60 of the normal order. |
+
+## Context modes
+
+| `-ctx` | Prompt context |
+|--------|----------------|
+| `real` (default) | Built without reading the target body. Imports used only by the body are dropped. Capped at `-budget` characters. |
+| `oracle` | Includes every symbol the original body uses. No cap. |
+| `oracle-distract` | Every symbol the body uses, plus other declarations of the module up to `-budget`, in declaration order. |
+
+## audit
+
+```bash
+gograph audit [flags] [dir]
+```
+
+```text
+5 funções; 4 com tudo o que usam do projeto à vista na entrada
+  pacote   função     usados    2  fora da entrada    0
+  pacote   método     usados    1  fora da entrada    0
+  pacote   campo      usados    6  fora da entrada    0
+  pacote   tipo       usados    1  fora da entrada    0
+  pacote   variável   usados    1  fora da entrada    0
+  projeto  função     usados    1  fora da entrada    1
+  stdlib   função     usados    2  fora da entrada    1
+  stdlib   método     usados    4  fora da entrada    4
+```
+
+The first line counts the sampled functions and how many have every package and project symbol of their body in the prompt. Each row then gives, per origin (`pacote` same package, `projeto` other packages of the module, `externo` dependencies, `stdlib` standard library) and kind (`função`, `método`, `campo`, `tipo`, `constante`, `variável`), how many symbols the bodies use and how many the prompt leaves out.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-db` | string | `<dir>/.gograph/graph.db` | Graph database. |
+| `-n` | int | `50` | Functions to audit, the same ones `bench` measures. |
+| `-min-lines` | int | `5` | Minimum function size. |
+| `-max-lines` | int | `40` | Maximum function size. |
+| `-ctx` | string | `real` | Context mode: `real`, `oracle-distract` or `oracle`. |
+| `-budget` | int | `24000` | Most context characters in `real` and `oracle-distract`. |
+| `-tail` | bool | `false` | Use the other end of the sample. |
+| `-out` | string | none | Write one JSONL line per function. |
+| `-corpus` | string | none | Use the Go environment of this corpus directory. See [corpus](/commands/corpus). |
+| `-go` | string | `go` on the `PATH` | Go binary to load packages with. Its directory goes first on the `PATH` and `GOROOT` is set from it. |
+
+Each `-out` line has `name`, `hash`, `symbols` and `missing`:
+
+```json
+{"name":"example.com/shop/order.Process","hash":"153b7a7f44f53385ca88ba68ff774336cfbe68a75d98a05bdb1df7f36427dc93","symbols":[{"name":"Save","kind":"método","origin":"pacote","owner":"Saver","shown":true},{"name":"Total","kind":"função","origin":"pacote","shown":true},{"name":"Errorf","kind":"função","origin":"stdlib","shown":false}],"missing":0}
+```
+
+`missing` counts only `pacote` and `projeto` symbols that the prompt does not show.
+
+## bench
+
+```bash
+gograph bench [flags] [dir]
+```
+
+```text
+compila                  example.com/shop/store.New
+compila                  example.com/shop/order.Process
+compila, testes passam   example.com/shop/order.Total
+compila                  example.com/shop/store.(*Store).Save
+compila                  example.com/shop/store.(*Store).Get
+não compila              example.com/shop/order.NewDefault
+
+modelo:   qwen2.5-coder:1.5b-instruct-q8_0
+compilam: 5 de 6
+          0 delas só depois de receber o erro do compilador
+testes:   1 de 1 funções cobertas por teste
+tempo:    1m29.63s
+```
+
+That run used `-model qwen2.5-coder:1.5b-instruct-q8_0 -n 6 -min-lines 3 -tests -retries 1`.
+
+| Status | Meaning |
+|--------|---------|
+| `não compila` | The package does not build with the answer. |
+| `compila` | It builds. No test covers the function, or `-tests` is off. |
+| `compila, testes falham` | It builds and a test that covers the function fails. |
+| `compila, testes passam` | It builds and the covering tests pass. |
+
+The answer goes into the build through `go build -overlay`. Files in the project are left untouched. With `-goimports` (default), imports in the file are fixed before the build.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-db` | string | `<dir>/.gograph/graph.db` | Graph database. |
+| `-model` | string | `qwen2.5-coder:1.5b` | Ollama model. `original` uses the original body, to check the harness: every function should compile. |
+| `-ollama-host` | string | `http://localhost:11434` | Ollama address. |
+| `-n` | int | `50` | Functions to test. |
+| `-min-lines` | int | `5` | Minimum function size. |
+| `-max-lines` | int | `40` | Maximum function size. |
+| `-ctx` | string | `real` | Context mode: `real`, `oracle-distract` or `oracle`. |
+| `-budget` | int | `24000` | Most context characters in `real` and `oracle-distract`. |
+| `-tests` | bool | `false` | Run `go test` for functions covered by tests. This executes code written by the model. |
+| `-retries` | int | `0` | Times the model gets the compiler error back to fix its answer. |
+| `-enrich-fix` | bool | `false` | Add facts from `go/types` to the fix prompt. |
+| `-goimports` | bool | `true` | Run goimports on the file before `go build`. |
+| `-vet` | bool | `false` | Run `go vet` after `go build`. |
+| `-workers` | int | `1` | Functions processed in parallel. |
+| `-tail` | bool | `false` | Use the other end of the sample: functions the normal run does not pick. |
+| `-out` | string | none | Append each attempt to this JSONL file. A file with earlier results resumes the run and skips those functions. |
+| `-dump` | bool | `false` | Write only the prompts to `-out`, without calling a model. Requires `-out`. |
+| `-answers` | string | none | Measure the answers in this JSONL file (`{"hash", "answer"}` per line) instead of calling Ollama. |
+| `-corpus` | string | none | Use the Go environment of this corpus directory, with its own module cache. |
+| `-go` | string | `go` on the `PATH` | Go binary for build and test. `GOROOT` is set from it. |
+
+<Warning>
+`-tests` runs `go test` with code written by the model. Run it on a repository you can restore, in a sandbox when the model is untrusted.
+</Warning>
+
+### Measure a model outside Ollama
+
+```bash
+gograph bench -dump -out tasks.jsonl -n 6 -min-lines 3 .
+# generate one {"hash": ..., "answer": ...} line per task with any tool
+gograph bench -answers answers.jsonl -n 6 -min-lines 3 -tests .
+```
+
+```text
+6 tarefas em tasks.jsonl
+```
+
+```text
+não compila              example.com/shop/store.New
+não compila              example.com/shop/order.Process
+compila, testes passam   example.com/shop/order.Total
+não compila              example.com/shop/store.(*Store).Save
+não compila              example.com/shop/store.(*Store).Get
+não compila              example.com/shop/order.NewDefault
+
+modelo:   respostas de answers.jsonl
+compilam: 1 de 6
+testes:   1 de 1 funções cobertas por teste
+tempo:    1.34s
+```
+
+Each `-dump` line holds `name`, `hash`, `prompt` and `system`, the inputs a generator needs. Pass the same sample flags (`-n`, `-min-lines`, `-max-lines`, `-ctx`, `-tail`) to both runs. In this run only `order.Total` had an answer, and a function with no answer counts as `não compila`.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Build a corpus of repositories to measure | [corpus](/commands/corpus) |
+| The columns these commands read | [Database schema](/database-schema) |

@@ -1,0 +1,71 @@
+---
+title: Skill
+description: The gograph skill in skill/gograph/SKILL.md, what it tells an agent to do, and how to install it.
+---
+
+```bash
+git clone https://github.com/devalexandre/gograph.git
+cp -r gograph/skill/gograph <skills-dir>/
+```
+
+The repository ships one skill, `skill/gograph/SKILL.md`. A skill is a folder with a `SKILL.md` file: YAML front matter with `name` and `description`, then instructions in Markdown. Agent clients that load skills from a folder read it from `<skills-dir>/gograph/SKILL.md`.
+
+```text
+skill/
+└── gograph/
+    └── SKILL.md
+```
+
+| Front matter key | Value |
+|------------------|-------|
+| `name` | `gograph` |
+| `description` | `Navegação, indexação contínua e implementação guiada pelo grafo de funções Go com gograph (.gograph/graph.db).` |
+
+The skill text is in Portuguese. The sections below translate it.
+
+## What the skill tells the agent
+
+**Central rule: always guided by the graph.** Use gograph as the main source for the architecture, dependencies, types and call flow of a Go project before proposing or writing code.
+
+1. **Keep the graph current with `watch`.**
+   - On a Go project, keep `gograph watch .` running in the background.
+   - When `.go` or `go.mod` files change, `watch` re-indexes and updates `.gograph/graph.db`.
+   - Without `watch`, run `gograph index .` before querying the graph and after editing files.
+2. **Query the graph before reading or editing files by hand.** In `.gograph/graph.db`, or through `gograph server`, check the nodes (`functions`) and edges (`edges`) of the target package:
+   - who calls the function (`calledBy`) and what it calls (`calls`);
+   - exact signatures, types, fields and imported packages;
+   - the stored descriptions (`description`), to understand each function's role without reading the whole repository.
+3. **Recommended flow.**
+   1. Start `gograph watch .` (or `gograph index .`) at the root of the Go module.
+   2. Optionally start `gograph server .` to inspect the call graph and each function's code.
+   3. Use the graph (signatures, callers, callees and package types) to guide each change or new function.
+   4. After changing code, wait for `watch` to update (or confirm with `go test ./...`) before the next step.
+
+The skill lists three commands, all present in the CLI:
+
+```bash
+gograph index .
+gograph watch .
+gograph server .
+```
+
+<Note>
+The skill names the tables and the server but gives no query. The agent needs a way to read SQLite, such as the `sqlite3` CLI, or HTTP access to `gograph server`. Give it the queries in [Using with agents](/using-with-agents#sql-queries), in the task or in the project instructions.
+</Note>
+
+## Install
+
+| Client | How |
+|--------|-----|
+| A client that loads skills from a folder | Copy `skill/gograph` into the client's skills folder, so the file ends up at `<skills-dir>/gograph/SKILL.md`. |
+| [deep-agent-go](https://devalexandre.github.io/deep-agent-go/) | Set `SkillsPath` to the clone's `skill` folder and `Skills: []string{"gograph"}`. See [Use with deep-agent-go](/deep-agent-go). |
+| A client without skills | Paste the rules above into the project's agent instructions file. |
+
+The agent also needs the `gograph` binary on its `PATH`. See [Install](/install).
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| The workflow and the queries | [Using with agents](/using-with-agents) |
+| A complete Go example with deep-agent-go | [Use with deep-agent-go](/deep-agent-go) |

@@ -1,0 +1,177 @@
+---
+title: Quick start
+description: Index a Go module, then query its functions, callers and callees from .gograph/graph.db.
+---
+
+The examples use a small module, `example.com/shop`, with two packages: `store` keeps order totals in memory and `order` validates and saves them.
+
+```go order/order.go
+package order
+
+import (
+	"fmt"
+
+	"example.com/shop/store"
+)
+
+// Saver persists an order total.
+type Saver interface {
+	Save(id string, total int) error
+}
+
+// Item is a line of an order.
+type Item struct {
+	Price int
+	Qty   int
+}
+
+// Total sums the items of an order.
+func Total(items []Item) int {
+	sum := 0
+	for _, it := range items {
+		sum += it.Price * it.Qty
+	}
+	return sum
+}
+
+// Process validates the order and saves its total.
+func Process(s Saver, id string, items []Item) error {
+	if len(items) == 0 {
+		return fmt.Errorf("order %s has no items", id)
+	}
+	if err := s.Save(id, Total(items)); err != nil {
+		return fmt.Errorf("save order %s: %w", id, err)
+	}
+	return nil
+}
+
+// NewDefault wires Process to the in-memory store.
+func NewDefault() func(id string, items []Item) error {
+	st := store.New()
+	return func(id string, items []Item) error {
+		return Process(st, id, items)
+	}
+}
+```
+
+<Steps>
+  <Step title="Index the module">
+    Run it at the module root, where `go.mod` is.
+
+    ```bash
+    gograph index .
+    ```
+
+    ```text
+    módulo:    example.com/shop
+    funções:   8 (8 novas, 0 alteradas, 0 removidas)
+    externas:  5
+    arestas:   14
+    tempo:     950ms (carga 460ms, ssa 190ms, call graph 280ms, extração 0s, sqlite 0s)
+    banco:     /home/me/shop/.gograph/graph.db
+    ```
+
+    `funções` counts the module's functions, `externas` the standard library and dependency functions they call, `arestas` the calls. Add `.gograph/` to `.gitignore`.
+  </Step>
+  <Step title="Find a function">
+    ```bash
+    sqlite3 .gograph/graph.db "
+      SELECT id, name, signature, file, line_start, line_end
+      FROM functions
+      WHERE external = 0 AND name LIKE '%Process%'"
+    ```
+
+    ```text
+    5|example.com/shop/order.Process|func Process(s Saver, id string, items []Item) error|order/order.go|31|39
+    ```
+
+    Names are full: `<import path>.Func`, `<import path>.(*Type).Method` or `<import path>.Type.Method`. A closure is named after the function that contains it, plus `$1`, `$2`.
+  </Step>
+  <Step title="List what it calls">
+    ```bash
+    sqlite3 .gograph/graph.db "
+      SELECT c.name, e.kind, c.external
+      FROM edges e
+      JOIN functions c ON c.id = e.callee_id
+      JOIN functions f ON f.id = e.caller_id
+      WHERE f.name = 'example.com/shop/order.Process'
+      ORDER BY c.external, c.name"
+    ```
+
+    ```text
+    example.com/shop/order.Total|static|0
+    example.com/shop/store.(*Store).Save|interface|0
+    fmt.Errorf|static|1
+    ```
+
+    `Process` calls `s.Save` through the `Saver` interface. VTA resolved it to `(*Store).Save`, the only implementation that reaches it.
+  </Step>
+  <Step title="List who calls it">
+    ```bash
+    sqlite3 .gograph/graph.db "
+      SELECT f.name, e.kind
+      FROM edges e
+      JOIN functions f ON f.id = e.caller_id
+      JOIN functions t ON t.id = e.callee_id
+      WHERE t.name = 'example.com/shop/order.Process'"
+    ```
+
+    ```text
+    example.com/shop/order.NewDefault$1|static
+    ```
+  </Step>
+  <Step title="Open the viewer">
+    ```bash
+    gograph server -addr 127.0.0.1:8080 .
+    ```
+
+    ```text
+    gograph server em http://127.0.0.1:8080 (banco: /home/me/shop/.gograph/graph.db)
+    ```
+
+    Open `http://127.0.0.1:8080` to browse packages, filter functions, follow calls and read each function's source. See [Web viewer](/web-viewer) for how to navigate it.
+  </Step>
+  <Step title="Connect an agent">
+    Add `gograph mcp` to the agent's MCP configuration. This `.mcp.json` at the module root registers it:
+
+    ```json .mcp.json
+    {
+      "mcpServers": {
+        "gograph": {
+          "command": "gograph",
+          "args": ["mcp"]
+        }
+      }
+    }
+    ```
+
+    The agent then calls `search_functions`, `who_calls`, `calls_made_by`, `impact` and the other tools to look up code. See [MCP server](/mcp) for every tool.
+  </Step>
+</Steps>
+
+## Keep the graph current
+
+Line numbers and hashes in the database are those of the last index. After an edit, run `gograph index .` again, or leave `gograph watch .` running. `gograph server` and `gograph mcp` re-index on their own while they run.
+
+```bash
+gograph watch .
+```
+
+```text
+monitorando /home/me/shop -> /home/me/shop/.gograph/graph.db (Ctrl+C para sair)
+[watch 22:04:54] +0 ~1 -0 funções, +0 -0 arestas
+```
+
+`~1` is one function whose body hash changed.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Give an agent the graph as tools | [MCP server](/mcp) |
+| Find functions by what they do | [search and embed](/commands/search) |
+| Write AGENTS.md and ARCHITECTURE.md from the graph | [context](/commands/context) |
+| Navigate the graph in a browser | [Web viewer](/web-viewer) |
+| Flags of `index` and `watch` | [index and watch](/commands/indexing) |
+| More queries, including transitive callers | [Using with agents](/using-with-agents#sql-queries) |
+| Every table and column | [Database schema](/database-schema) |

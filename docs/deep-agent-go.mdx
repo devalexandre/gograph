@@ -1,0 +1,156 @@
+---
+title: Use with deep-agent-go
+description: Give a deep-agent-go agent the gograph MCP tools with MCPServers, or the gograph skill and the shell.
+---
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	deepagent "github.com/devalexandre/deep-agent-go"
+)
+
+func main() {
+	ag, err := deepagent.NewDeepAgent(deepagent.DeepAgentConfig{
+		Model:       "openai:gpt-4o",
+		Workspace:   ".",
+		EnableShell: true,
+		MCPServers: []deepagent.MCPServer{
+			{Name: "gograph", Command: "gograph", Args: []string{"mcp"}},
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer ag.Close()
+
+	out, err := ag.Run(context.Background(),
+		"Rename order.Total to order.Sum. Use the gograph tools to find every caller first, then update them and run go build ./...")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(out)
+}
+```
+
+[deep-agent-go](https://devalexandre.github.io/deep-agent-go/) is a deep-agent engine and Go SDK for coding agents. With `MCPServers`, it starts `gograph mcp` in the workspace when the agent is created, and every agent gets the [gograph tools](/mcp#tools): `search_functions`, `who_calls`, `calls_made_by`, `impact`, `get_function`, `get_code`, `package_summary` and `project_summary`.
+
+<Note>
+`MCPServers` needs deep-agent-go v0.4.0 or newer. See [Your tools and MCP](https://devalexandre.github.io/deep-agent-go/tools-and-mcp) in the deep-agent-go docs.
+</Note>
+
+## Steps
+
+<Steps>
+  <Step title="Install gograph">
+    ```bash
+    go install github.com/devalexandre/gograph/cmd/gograph@latest
+    ```
+
+    The binary must be on the `PATH` of the process that runs the agent.
+  </Step>
+  <Step title="Index the repository the agent works on">
+    ```bash
+    cd ~/shop
+    gograph index .
+    ```
+
+    `gograph mcp` indexes an empty database on its own, but the connection has a 30 s timeout by default (`MCPServer.Timeout`), so index a large module ahead. `gograph mcp` re-indexes after each file change during the session, so the graph follows the agent's edits. Optional: `gograph describe .` adds descriptions to the tool answers, and `gograph context` writes the files behind `project_summary` and `package_summary`.
+  </Step>
+  <Step title="Add deep-agent-go and run">
+    ```bash
+    go get github.com/devalexandre/deep-agent-go@v0.4.0
+    export OPENAI_API_KEY=sk-...
+    go run .
+    ```
+
+    Run it from the repository root. `Workspace` is `"."`, and the MCP server runs in the workspace because `Dir` is empty.
+  </Step>
+</Steps>
+
+<Warning>
+With `EnableShell: true` the agent runs commands in the workspace, and the task in the example edits files. Run it on a repository you can restore, for example with a clean git tree.
+</Warning>
+
+## MCPServer fields
+
+| Field | Value for gograph | Purpose |
+|-------|-------------------|---------|
+| `Name` | `gograph` | Required. Names the server's tools, so give each server its own. |
+| `Command`, `Args` | `gograph`, `[]string{"mcp"}` | The command started over stdin and stdout. Add `"-search", "texto"` or other [mcp flags](/mcp#flags) here. |
+| `Env` | not needed | Added to the environment the command inherits. |
+| `Dir` | empty | Where the command runs. Empty means the workspace, which is where `gograph mcp` looks for `.gograph/graph.db`. |
+| `URL` | not used | For servers over HTTP. `gograph mcp` uses stdio. |
+| `Timeout` | zero | Time to connect and list the tools. Zero means 30 seconds. |
+| `Skills` | `false` | Loads skills published by the server. `gograph mcp` publishes none. |
+
+`NewDeepAgent` fails with `MCP server gograph: ...` when the server does not start, for example when `gograph` is not on the `PATH`. Call `defer ag.Close()` after `NewDeepAgent` to stop the server. `RunDeepAgent` and `RunDeepAgentContext` close it for you:
+
+```go
+out, err := deepagent.RunDeepAgent("Who calls order.Total? Answer with file and line.", deepagent.DeepAgentConfig{
+	Model:     "openai:gpt-4o",
+	Workspace: ".",
+	MCPServers: []deepagent.MCPServer{
+		{Name: "gograph", Command: "gograph", Args: []string{"mcp"}},
+	},
+})
+```
+
+## Without MCP: skill and shell
+
+deep-agent-go before v0.4.0 has no `MCPServers`. The agent can still reach the graph through the [gograph skill](/skill) and the shell tool, by running the `gograph` CLI and `sqlite3`.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	deepagent "github.com/devalexandre/deep-agent-go"
+)
+
+const task = `Rename order.Total to order.Sum and update every caller.
+Before you edit, list the callers from the gograph index:
+sqlite3 .gograph/graph.db "SELECT f.name, f.file, f.line_start FROM edges e JOIN functions f ON f.id = e.caller_id JOIN functions t ON t.id = e.callee_id WHERE t.name = 'example.com/shop/order.Total'"
+After the edit, run gograph index . and check that the old name has no callers left.`
+
+func main() {
+	out, err := deepagent.RunDeepAgent(task, deepagent.DeepAgentConfig{
+		Model:       "openai:gpt-4o",
+		Workspace:   ".",
+		EnableShell: true,
+		SkillsPath:  "~/src/gograph/skill",
+		Skills:      []string{"gograph"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(out)
+}
+```
+
+| Field | Value | Why |
+|-------|-------|-----|
+| `EnableShell` | `true` | Lets the agent run `gograph` and `sqlite3` inside the workspace. |
+| `SkillsPath` | `~/src/gograph/skill` | A clone's `skill` folder, which holds `gograph/SKILL.md`. `~` is expanded. |
+| `Skills` | `[]string{"gograph"}` | Turns the skill on by its `name`. Loading it from `SkillsPath` only makes it available. |
+
+```bash
+git clone https://github.com/devalexandre/gograph.git ~/src/gograph
+sqlite3 -version
+```
+
+The skill names the commands and tables but gives no query, so put the queries the task needs in the task text, as the example does. [Using with agents](/using-with-agents#sql-queries) has more. deep-agent-go's database guard blocks `sqlite3` commands that change data and lets `SELECT` queries through. Start `gograph watch .` in another terminal to keep the graph current while the agent edits.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Every gograph tool and its parameters | [MCP server](/mcp) |
+| MCP servers and tools in deep-agent-go | [deep-agent-go: Your tools and MCP](https://devalexandre.github.io/deep-agent-go/tools-and-mcp) |
+| What the skill says | [Skill](/skill) |

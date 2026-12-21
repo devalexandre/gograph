@@ -1,0 +1,99 @@
+---
+title: Web viewer
+description: Open the gograph web viewer in a browser, navigate the call graph by function, caller and callee, and watch it update as the code changes.
+---
+
+<Steps>
+  <Step title="Index the module">
+    ```bash
+    cd ~/shop
+    gograph index .
+    ```
+  </Step>
+  <Step title="Start the server">
+    ```bash
+    gograph server -addr 127.0.0.1:8080 .
+    ```
+
+    ```text
+    gograph server em http://127.0.0.1:8080 (banco: /home/me/shop/.gograph/graph.db)
+    ```
+
+    The server listens on `127.0.0.1:8080` by default, so only your machine can open it. `-addr :8080` exposes it to the network, with no authentication.
+  </Step>
+  <Step title="Open the page">
+    Open `http://127.0.0.1:8080` in a browser. The page loads React, Babel and Tailwind CSS from `unpkg.com` and `cdn.tailwindcss.com`, so the browser needs internet access.
+  </Step>
+</Steps>
+
+<Frame caption="The viewer on the example.com/shop module, with order.Process selected.">
+  <img src="/images/viewer.png" alt="gograph web viewer with the function list on the left, the call graph of order.Process in the middle and its highlighted source, callers and callees on the right" />
+</Frame>
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-addr` | `127.0.0.1:8080` | Listen address. The default listens on your machine only. There is no authentication. |
+| `-db` | `<dir>/.gograph/graph.db` | Database to read. |
+| `-model` | none | Ollama model that writes descriptions in the background for functions added or changed while the server runs. |
+| `-ollama-host` | `http://localhost:11434` | Ollama address for `-model`. |
+
+See [server](/commands/server) for the JSON API and the event stream behind the page.
+
+## Layout
+
+| Area | What it shows |
+|------|---------------|
+| Header | Module path, number of module functions and edges, the index status (`atualizado` or `reindexando…`), pending background descriptions, the first package that does not compile, and the Reload graph button (`Recarregar grafo`). |
+| Left column | Search box, package select, the external symbols checkbox and the list of functions, each with `file:line`. |
+| Middle column | The selected function in the center, its callers on the left and its callees on the right. Each arrow is colored by edge kind. |
+| Right column | Full name, file and lines, signature, the stored description, the source code with syntax highlighting and line numbers, and the lists of callers (`Chamada por`) and callees (`Chama`) with their edge kind. |
+
+The first module function in the list is selected when the page opens.
+
+## Navigate
+
+| To | Do |
+|----|----|
+| Find a function | Type part of its name or file in the search box (`Buscar função ou arquivo...`). The list shows up to 400 matches. |
+| Limit the list to one package | Pick it in the package select (`Todos os pacotes` shows all). |
+| See standard library and dependency functions | Tick `Mostrar símbolos externos (stdlib / terceiros)`. |
+| Open a function | Click it in the list. |
+| Move to a caller or callee | Click its box in the graph, or its entry under `Chamada por` or `Chama`. |
+| Jump from the code to a called function | Click the call in the source code, for example `Total` in `Total(items)`. |
+| See where a callee is called | Hover its box in the graph or its entry under `Chama`. The lines that call it are highlighted in the code. |
+| Copy the source | Click `Copiar` in the code panel. |
+
+## Live updates
+
+The server watches the module's `.go`, `go.mod` and `go.sum` files. After a change, it waits 500 ms for more changes, re-indexes and pushes the difference to the page, which updates the list, the graph and the selected function without a reload.
+
+| You see | Meaning |
+|---------|---------|
+| `reindexando…` | The server is re-indexing. |
+| `atualizado` | The graph matches the code. |
+| `erro de compilação em <package>` and a red line in the right column | That package does not compile. Its last indexed version stays in the graph. |
+| `desatualizada` next to a description | The function changed after the description was written. |
+| `N descrições pendentes` | Background descriptions queued by `-model`. |
+| `função removida no código atual` | The selected function no longer exists in the code. |
+
+Directories named `.git`, `.gograph`, `vendor`, `node_modules` and `.venv*` are not watched, and generated files (`Code generated ... DO NOT EDIT`) do not trigger a re-index.
+
+## Edge colors
+
+| Color | Kind |
+|-------|------|
+| Cyan | `static` |
+| Purple | `interface` |
+| Green | `go` |
+| Yellow | `defer` |
+| Pink | `closure` |
+| Red | `dynamic` |
+
+External callees, such as `fmt.Errorf`, are drawn in dark indigo boxes. The description panel shows the JSON stored by [describe](/commands/describe), and stays empty until you run it.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Flags, JSON API and event stream | [server](/commands/server) |
+| Give an agent the same graph | [MCP server](/mcp) |

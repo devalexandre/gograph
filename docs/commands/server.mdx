@@ -1,0 +1,146 @@
+---
+title: server
+description: Serve the web viewer, a JSON API and a live event stream over .gograph/graph.db with gograph server.
+---
+
+```bash
+gograph index .
+gograph server -addr 127.0.0.1:8080 .
+```
+
+```text
+gograph server em http://127.0.0.1:8080 (banco: /home/me/shop/.gograph/graph.db)
+```
+
+Open `http://127.0.0.1:8080`. The [web viewer](/web-viewer) lists the module's functions, draws the call graph around the selected function, and shows its highlighted source with its calls and callers. The server re-indexes when the code changes and pushes the changes to open pages.
+
+## Flags
+
+```bash
+gograph server [flags] [dir]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-addr` | string | `127.0.0.1:8080` | HTTP listen address. |
+| `-db` | string | `<dir>/.gograph/graph.db` | SQLite file. |
+| `-model` | string | none | Ollama model that writes descriptions in the background for functions added or changed while the server runs. |
+| `-ollama-host` | string | `http://localhost:11434` | Ollama address for `-model`. |
+
+`dir` is the module root (default `.`). Source code is read from `dir` plus the `file` column of each function.
+
+<Warning>
+The server has no authentication. The default `-addr` keeps it on your machine. With an address on the network, such as `-addr :8080`, it serves the module's source code to anyone who can reach that port and prints:
+
+```text
+aviso: o servidor não tem autenticação e expõe o código-fonte para a rede
+gograph server em http://[::]:8080 (banco: /home/me/shop/.gograph/graph.db)
+```
+
+Only do this on a network you trust.
+</Warning>
+
+## Re-indexing
+
+The server watches `.go`, `go.mod` and `go.sum` files under `dir` with file system notifications. After a change and 500 ms without another, it re-indexes and sends the difference to every open page. It does not index at start: run `gograph index .` first. When the notifications are not available, it prints `aviso: observador fsnotify indisponível: ...` and serves the database as it is.
+
+| Re-index detail | Behavior |
+|-----------------|----------|
+| Directories skipped | `.git`, `.gograph`, `vendor`, `node_modules`, `.venv*` |
+| Files skipped | Generated files (`Code generated ... DO NOT EDIT` in the first 512 bytes) |
+| Package that does not compile | Its last indexed functions and edges stay. The error goes to `pkgErrors`. |
+| Function whose body changed | Its description is marked stale (`"stale": true`). With `-model`, a new description is queued. |
+| Stop | `Ctrl+C` or `SIGTERM` closes the event streams, waits for the watcher and shuts the HTTP server down within 5 seconds. A second signal exits at once. |
+
+## Viewer
+
+The page at `/` is the [web viewer](/web-viewer). Its code highlighting uses Chroma with the Dracula theme, served from `/static/chroma-dracula.css`.
+
+## JSON API
+
+| Endpoint | Returns |
+|----------|---------|
+| `GET /api/graph` | Module path, root, every row of `functions`, every edge, and, when present, `pkgErrors` and `pendingDescs`. |
+| `GET /api/source?id=<id>` | One function with its source, highlighted HTML, call sites, the functions it calls and the functions that call it. |
+| `GET /events` | Server-sent events with index status and graph differences. |
+| `GET /static/chroma-dracula.css` | The stylesheet for `codeHtml` and `sigHtml`. |
+
+```bash
+curl -s "http://127.0.0.1:8080/api/source?id=5"
+```
+
+```json
+{
+  "id": 5,
+  "name": "example.com/shop/order.Process",
+  "package": "example.com/shop/order",
+  "file": "order/order.go",
+  "lineStart": 31,
+  "lineEnd": 39,
+  "signature": "func Process(s Saver, id string, items []Item) error",
+  "external": false,
+  "description": "{\"purpose\":\"validates non-empty orders and saves their calculated total.\", ...}",
+  "code": "func Process(s Saver, id string, items []Item) error {\n...",
+  "codeHtml": "<div class=\"chroma\">\n<table class=\"lntable\">...",
+  "sigHtml": "<pre class=\"chroma\"><code>...",
+  "callSites": [
+    { "line": 33, "colStart": 14, "colEnd": 20, "targetId": 10, "targetName": "fmt.Errorf", "ident": "Errorf" },
+    { "line": 35, "colStart": 14, "colEnd": 18, "targetId": 8, "targetName": "example.com/shop/store.(*Store).Save", "ident": "Save" },
+    { "line": 35, "colStart": 23, "colEnd": 28, "targetId": 6, "targetName": "example.com/shop/order.Total", "ident": "Total" },
+    { "line": 36, "colStart": 14, "colEnd": 20, "targetId": 10, "targetName": "fmt.Errorf", "ident": "Errorf" }
+  ],
+  "calls": [
+    { "id": 6, "name": "example.com/shop/order.Total", "package": "example.com/shop/order", "kind": "static" },
+    { "id": 8, "name": "example.com/shop/store.(*Store).Save", "package": "example.com/shop/store", "kind": "interface" },
+    { "id": 10, "name": "fmt.Errorf", "package": "fmt", "kind": "static" }
+  ],
+  "calledBy": [
+    { "id": 4, "name": "example.com/shop/order.NewDefault$1", "package": "example.com/shop/order", "kind": "static" }
+  ]
+}
+```
+
+Long strings are shortened here with `...`.
+
+| Field | Content |
+|-------|---------|
+| `code` | Source lines from the file on disk, cut at the stored lines. |
+| `codeHtml`, `sigHtml` | The code and the signature as highlighted HTML, with line numbers in `codeHtml`. |
+| `callSites` | Each call in the body: line, column range, the identifier, and the `id` and name of the function it reaches. |
+| `stale` | `true` when the description was written for an older body. Left out otherwise. |
+
+Each `/api/graph` node has `id`, `name`, `package`, `file`, `lineStart`, `lineEnd`, `signature`, `external` and, when set, `description` and `stale`. Each edge has `caller`, `callee` and `kind`.
+
+| Response | When |
+|----------|------|
+| `400 id inválido` | `id` is missing, not a number, or not positive. |
+| `404` | No function with that `id`. |
+
+### Event stream
+
+```bash
+curl -N http://127.0.0.1:8080/events
+```
+
+```text
+data: {"type":"status","state":"atualizado"}
+
+data: {"type":"status","state":"reindexando…"}
+
+data: {"type":"graph_diff","state":"atualizado"}
+```
+
+| `type` | Sent when | Fields |
+|--------|-----------|--------|
+| `status` | On connect, and when a re-index starts | `state`, `pkgErrors`, `pendingDescs` |
+| `graph_diff` | After a re-index | `state`, `pkgErrors`, `pendingDescs`, `addedFuncs`, `changedFuncs`, `removedIds`, `addedEdges`, `removedEdges` |
+| `desc_ready` | When a background description from `-model` is stored | `pendingDescs`, `updatedFunc` |
+
+Empty fields are left out. The example above came from an edit that changed only a comment, so the difference was empty.
+
+## Next steps
+
+| Task | Guide |
+|------|-------|
+| Navigate the page | [Web viewer](/web-viewer) |
+| Give an agent the same graph | [MCP server](/mcp) |
