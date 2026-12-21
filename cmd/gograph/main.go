@@ -1040,7 +1040,7 @@ func signalContext() (context.Context, context.CancelFunc, func()) {
 func runServer(args []string) error {
 	fs := flag.NewFlagSet("server", flag.ExitOnError)
 	dbPath := fs.String("db", "", "arquivo SQLite (padrão: <dir>/.gograph/graph.db)")
-	addr := fs.String("addr", ":8080", "endereço HTTP do servidor visual")
+	addr := fs.String("addr", "127.0.0.1:8080", "endereço HTTP do servidor visual (use :8080 para expor na rede, sem autenticação)")
 	model := fs.String("model", "", "modelo opcional no Ollama para atualizar descrições em segundo plano")
 	host := fs.String("ollama-host", "http://localhost:11434", "endereço do Ollama")
 	fs.Parse(args)
@@ -1207,6 +1207,18 @@ func runMCP(args []string) error {
 	}
 	defer st.Close()
 
+	// stdout é do protocolo MCP: toda mensagem daqui para frente vai para stderr.
+	module, _ := st.Meta("module")
+	if module == "" {
+		fmt.Fprintf(os.Stderr, "gograph mcp: índice vazio, indexando %s…\n", absDir)
+		start := time.Now()
+		stats, err := indexOnce(absDir, *dbPath)
+		if err != nil {
+			return fmt.Errorf("não foi possível indexar %s: %w", absDir, err)
+		}
+		fmt.Fprintf(os.Stderr, "gograph mcp: %d funções, %d arestas em %s\n", stats.Functions, stats.Edges, round(time.Since(start)))
+	}
+
 	rootCtx, cancel, stop := signalContext()
 	defer stop()
 	defer cancel()
@@ -1217,8 +1229,20 @@ func runMCP(args []string) error {
 			Dir:      absDir,
 			DBPath:   *dbPath,
 			Debounce: 500 * time.Millisecond,
+			OnReindex: func(ev watcher.Event) {
+				for pkg, msg := range ev.PkgErrors {
+					fmt.Fprintf(os.Stderr, "gograph mcp: reindexação: %s: %s\n", pkg, msg)
+				}
+			},
 		})
-		_ = wsvc.Start(rootCtx)
+		if err := wsvc.Start(rootCtx); err != nil {
+			fmt.Fprintf(os.Stderr, "gograph mcp: observador desligado: %v\n", err)
+		}
+		if module != "" {
+			// O índice já existia: atualiza em segundo plano o que mudou com o
+			// servidor desligado, sem atrasar o handshake do cliente.
+			go wsvc.Reindex(rootCtx)
+		}
 	}
 	err = mcp.ServeContext(rootCtx, st, absDir, &search.Finder{Host: *host, Mode: *mode}, os.Stdin, os.Stdout)
 	if wsvc != nil {
@@ -1228,6 +1252,25 @@ func runMCP(args []string) error {
 		fmt.Fprintln(os.Stderr, "encerrado")
 	}
 	return err
+}
+
+// indexOnce indexa dir e grava o grafo em dbPath, como gograph index com as
+// opções padrão, sem imprimir nada em stdout.
+func indexOnce(dir, dbPath string) (store.Stats, error) {
+	res, err := indexer.Index(indexer.Options{Dir: dir, MaxTargets: indexer.DefaultMaxTargets})
+	if err != nil {
+		return store.Stats{}, err
+	}
+	st, err := store.Open(dbPath)
+	if err != nil {
+		return store.Stats{}, err
+	}
+	defer st.Close()
+	for _, sk := range res.Skipped {
+		fmt.Fprintf(os.Stderr, "aviso: pacote ignorado %s: %s\n", sk.Path, sk.Reason)
+	}
+	meta := map[string]string{"module": res.Module, "last_commit": gitHead(dir), "root": dir}
+	return st.ReplaceGraph(res.Functions, res.Edges, meta, res.SkippedPaths()...)
 }
 
 // openIndex abre o índice de dir, que precisa já existir.
